@@ -1,0 +1,346 @@
+import math
+import pygame
+from restaurant_data import RestaurantData
+
+
+def draw_loading(game, dt):
+    game.bg()
+    game.t += dt
+    game.text("Little Whisk", 72, game.DPINK, (game.W / 2, 240), center=True, bold=True)
+    game.text("Loading assets and saved data...", 22, game.BROWN, (game.W / 2, 310), center=True)
+    pygame.draw.rect(game.canvas, (225, 210, 195), (330, 350, 300, 18), border_radius=9)
+    pygame.draw.rect(
+        game.canvas,
+        game.SAGE,
+        (330, 350, 300 * min(1, game.t / 1.4), 18),
+        border_radius=9,
+    )
+    if game.t > 1.5:
+        game.state = "menu"
+
+
+def draw_menu(game, dt):
+    game.bg()
+    game.text("Little Whisk", 78, game.DPINK, (game.W / 2, 95), center=True, bold=True)
+    game.text("Day One at Your Very Own Cafe", 26, game.BROWN, (game.W / 2, 155), center=True)
+    for i, (x, y) in enumerate([(120, 130), (840, 130), (160, 480), (800, 480)]):
+        pygame.draw.circle(game.canvas, game.SAGE, (x, y), 28 + i * 3)
+        pygame.draw.circle(game.canvas, game.PINK, (x, y), 8)
+    game.draw_avatar(game.W // 2, 250, 0, 1.4)
+    labels = ["New Game", "Continue", "How to Play", "Achievements", "Settings", "Credits", "Exit"]
+    cols = [game.PINK, game.SAGE, game.BUTTER, game.BUTTER, game.LAV, game.BUTTER, (230, 200, 190)]
+    for i, label in enumerate(labels):
+        if label == "Exit":
+            r = (game.W / 2 - 160, 340 + 3 * 66, 320, 52)
+        else:
+            r = (game.W / 2 - 330 + (i % 2) * 340, 340 + (i // 2) * 66, 320, 52)
+        enabled = label != "Continue" or game.restaurant.has_save()
+        if game.button(r, label, enabled=enabled, col=cols[i]):
+            if label == "New Game":
+                game.setup_name = ""
+                game.setup_gender = 3
+                game.setup_avatar = 0
+                game.state = "setup"
+            elif label == "Continue":
+                game.load_game()
+            elif label == "How to Play":
+                game.howto_page = 0
+                game.state = "howto"
+            elif label == "Achievements":
+                game.ach_back = "menu"
+                game.state = "achievements"
+            elif label == "Settings":
+                game.settings_back = "menu"
+                game.state = "settings"
+            elif label == "Credits":
+                game.credits_t = 0.0
+                game.state = "credits"
+            elif label == "Exit":
+                pygame.quit()
+                raise SystemExit
+
+
+def draw_howto(game, dt):
+    game.bg()
+    game.card((110, 40, 740, 560), "How to Play")
+    page = getattr(game, "howto_page", 0)
+    pages = [
+        [
+            "WASD / Arrow Keys - walk around the cafe",
+            "E - interact (take order, cook at stove, serve)",
+            "T - toss the dish you are carrying",
+            "Click - choose ingredients and buttons",
+            "R - recipe book     ESC - pause",
+            "",
+            "1. Walk to a customer with a ! bubble and press E to take the order.",
+            "2. Go to the stove (top left) and press E to cook it.",
+            "3. Pick the ingredients in order, then beat the cooking mini-game.",
+            "4. Carry the dish to the matching customer and press E to serve.",
+            "5. Close the day, then spend coins on upgrades!",
+        ],
+        [
+            "Every animal is different: cats love sweets, bears tip big but",
+            "  take their time, bunnies are in a hurry.",
+            "Regulars (named guests) become friends after 3 happy visits.",
+            "Each recipe has its own cooking game: timing, hold, stir or whisk.",
+            "Second Burner: choose Simmer (auto) and take other orders meanwhile.",
+            "Serving Tray: carry two dishes. Helper: takes orders for you.",
+            "Perfect dishes in a row build a COMBO for bonus coins.",
+            "Watch the top bar for today's GOAL for a coin reward.",
+            "Random events: rain, rush hour, food critic, birthday party.",
+            "Keep the Pantry stocked in the shop. No flour, no pancakes!",
+            "Reputation unlocks new recipes. After Day 12: Endless Mode.",
+        ],
+    ]
+    for i, line in enumerate(pages[page]):
+        game.text(line, 19, game.BROWN, (150, 105 + i * 36))
+    game.text(f"Page {page + 1}/2", 16, game.BROWN, (game.W / 2, 510), center=True)
+    if page == 0:
+        if game.button((600, 525, 200, 50), "More tips >", col=game.LAV):
+            game.howto_page = 1
+    else:
+        if game.button((160, 525, 200, 50), "< Basics", col=game.LAV):
+            game.howto_page = 0
+    if game.button((380, 525, 200, 50), "Back"):
+        game.state = "menu"
+
+
+def draw_achievements(game, dt):
+    from achievements import ACH
+    game.bg()
+    r = game.restaurant
+    game.card((100, 25, 760, 600), "Achievements")
+    game.text(f"{len([a for a in ACH if a[0] in r.ach])}/{len(ACH)} unlocked", 18, game.BROWN, (game.W / 2, 94), center=True)
+    for i, (aid, name, desc, _t) in enumerate(ACH):
+        x = 130 + (i // 8) * 360
+        y = 112 + (i % 8) * 50
+        got = aid in r.ach
+        game.rrect((x, y, 340, 44), game.WHITE if got else (240, 232, 224), 12, game.SAGE if got else (225, 210, 195))
+        pygame.draw.circle(game.canvas, game.BUTTER if got else (220, 212, 205), (x + 22, y + 22), 12)
+        pygame.draw.circle(game.canvas, (230, 190, 80) if got else (200, 192, 185), (x + 22, y + 22), 12, 2)
+        game.text(name, 16, game.BROWN if got else (150, 140, 130), (x + 44, y + 4), bold=True)
+        game.text(desc, 12, game.BROWN if got else (160, 150, 140), (x + 44, y + 25))
+    if game.button((380, 540, 200, 48), "Back"):
+        game.state = getattr(game, "ach_back", "menu")
+
+
+# ---- Rolling credits (cottagecore edition) ----
+# kind, text, size, color-key
+CREDITS = [
+    ("gap", 40),
+    ("title", "Little Whisk"),
+    ("sub", "Day One at Your Very Own Cafe"),
+    ("flower",),
+    ("gap", 30),
+    ("head", "a cozy cafe game by"),
+    ("name", "Francis Justine Escara"),
+    ("name", "Kazandra Zhantel Gonzaga"),
+    ("name", "Christian Hebres"),
+    ("gap", 50),
+    ("flower",),
+    ("head", "Game Design & Concept"),
+    ("line", "All three of us, gathered around one little table"),
+    ("gap", 40),
+    ("head", "Programming"),
+    ("line", "Baked from scratch in Python with pygame"),
+    ("gap", 40),
+    ("head", "Art & Animal Friends"),
+    ("line", "Every teacup, tablecloth and tiny customer"),
+    ("line", "was drawn by hand, in code"),
+    ("gap", 40),
+    ("head", "Music & Sound"),
+    ("line", "Soft little chimes and melodies"),
+    ("line", "synthesized note by note"),
+    ("gap", 40),
+    ("head", "Gameplay Testing"),
+    ("line", "Everyone who burned a pancake"),
+    ("line", "and bravely tried again"),
+    ("gap", 50),
+    ("flower",),
+    ("head", "Special Thanks"),
+    ("line", "Our families and friends"),
+    ("line", "Everyone who played and shared feedback"),
+    ("line", "Every cup of tea that got us through the late nights"),
+    ("gap", 70),
+    ("flower",),
+    ("final", "Thank you for visiting"),
+    ("finalsub", "Come back soon!"),
+    ("small", "(c) 2026 Escara, Gonzaga & Hebres"),
+]
+CREDIT_SPEED = 48
+
+
+def _flower(game, x, y, r=7, col=None):
+    c = game.canvas
+    col = col or game.PINK
+    for k in range(5):
+        a = k * 2 * math.pi / 5 - math.pi / 2
+        pygame.draw.circle(c, col, (int(x + math.cos(a) * r), int(y + math.sin(a) * r)), max(2, int(r * 0.7)))
+    pygame.draw.circle(c, game.BUTTER, (int(x), int(y)), max(2, int(r * 0.55)))
+
+
+def _leaf(game, x, y, ang, size=10):
+    pts = []
+    for t in range(0, 11):
+        u = t / 10
+        w = math.sin(u * math.pi) * size * 0.45
+        px, py = u * size * 2, w
+        pts.append((x + px * math.cos(ang) - py * math.sin(ang), y + px * math.sin(ang) + py * math.cos(ang)))
+    for t in range(10, -1, -1):
+        u = t / 10
+        w = -math.sin(u * math.pi) * size * 0.45
+        px, py = u * size * 2, w
+        pts.append((x + px * math.cos(ang) - py * math.sin(ang), y + px * math.sin(ang) + py * math.cos(ang)))
+    pygame.draw.polygon(game.canvas, game.SAGE, pts)
+
+
+def _vine(game, x0, y0, x1, y1, n):
+    """A wavy leafy vine between two points with little flowers."""
+    c = game.canvas
+    pts = []
+    for i in range(n * 6 + 1):
+        u = i / (n * 6)
+        px = x0 + (x1 - x0) * u
+        py = y0 + (y1 - y0) * u
+        wob = math.sin(u * n * math.pi * 2) * 4
+        if abs(x1 - x0) > abs(y1 - y0):
+            py += wob
+        else:
+            px += wob
+        pts.append((px, py))
+    pygame.draw.lines(c, (130, 160, 115), False, pts, 3)
+    for i in range(n):
+        px, py = pts[i * 6 + 3]
+        side = 1 if i % 2 else -1
+        horiz = abs(x1 - x0) > abs(y1 - y0)
+        ang = (side * 0.9) if horiz else (math.pi / 2 + side * 0.9)
+        _leaf(game, px, py, ang, 9)
+        if i % 3 == 1:
+            cols = (game.PINK, game.LAV, game.BUTTER)
+            _flower(game, px, py + (side * 10 if horiz else 0), 5, cols[(i // 3) % 3])
+
+
+def _petals(game, t):
+    c = game.canvas
+    cols = (game.PINK, game.LAV, game.BUTTER, (255, 215, 220), game.SAGE)
+    for i in range(26):
+        x = (i * 83 + math.sin(t * 0.8 + i) * 36) % game.W
+        y = (t * (22 + (i % 5) * 6) + i * 47) % (game.H + 30) - 15
+        col = cols[i % len(cols)]
+        a = t * 1.2 + i
+        w, h = 9 + (i % 3) * 2, 5 + (i % 2) * 2
+        surf = pygame.Surface((w * 2, h * 2), pygame.SRCALPHA)
+        pygame.draw.ellipse(surf, (*col, 170), (0, 0, w * 2, h * 2))
+        surf = pygame.transform.rotate(surf, math.degrees(a))
+        c.blit(surf, surf.get_rect(center=(x, y)))
+
+
+def _fade(game, name, flip):
+    if not hasattr(game, name):
+        s = pygame.Surface((820, 60), pygame.SRCALPHA)
+        for y in range(60):
+            a = int(255 * (1 - y / 60) ** 1.4)
+            pygame.draw.line(s, (255, 248, 232, a), (0, y), (820, y))
+        setattr(game, name, pygame.transform.flip(s, False, True) if flip else s)
+    return getattr(game, name)
+
+
+def draw_credits(game, dt):
+    game.bg()
+    game.credits_t = getattr(game, "credits_t", 0.0)
+    fast = pygame.key.get_pressed()[pygame.K_SPACE]
+    game.credits_t += dt * (3.5 if fast else 1.0)
+    t = game.credits_t
+
+    panel = pygame.Rect(60, 25, 840, 545)
+    game.rrect(panel, game.CREAM, 28, game.PINK, shadow=True)
+    clip = pygame.Rect(70, 35, 820, 525)
+
+    # layout: find each row's height and the position of the final block
+    rows, y = [], 0
+    for item in CREDITS:
+        k = item[0]
+        h = {"gap": item[1] if k == "gap" else 0, "title": 84, "sub": 44, "flower": 46,
+             "head": 40, "name": 44, "line": 30, "final": 62, "finalsub": 44, "small": 34}[k]
+        rows.append((item, y, h))
+        y += h
+    final_y = next(r[1] for r in rows if r[0][0] == "final")
+    start_y = clip.bottom
+    max_off = start_y + final_y - 250  # stop with the thank-you in the middle
+    off = min(t * CREDIT_SPEED, max_off)
+
+    _petals(game, game.t + t)
+    game.canvas.set_clip(clip)
+    cx = game.W // 2
+    for item, ry, h in rows:
+        yy = start_y + ry - off
+        if yy < clip.top - 90 or yy > clip.bottom + 10:
+            continue
+        k = item[0]
+        if k == "title":
+            game.text(item[1], 68, game.DPINK, (cx, yy + 36), center=True, bold=True)
+        elif k == "sub":
+            game.text(item[1], 22, game.BROWN, (cx, yy + 14), center=True)
+        elif k == "flower":
+            pygame.draw.line(game.canvas, (225, 210, 195), (cx - 150, yy + 22), (cx - 28, yy + 22), 2)
+            pygame.draw.line(game.canvas, (225, 210, 195), (cx + 28, yy + 22), (cx + 150, yy + 22), 2)
+            _flower(game, cx, yy + 22, 8, game.PINK)
+            _leaf(game, cx - 12, yy + 24, math.pi + 0.3, 6)
+            _leaf(game, cx + 12, yy + 24, -0.3, 6)
+        elif k == "head":
+            game.text(item[1], 22, game.SAGE, (cx, yy + 14), center=True, bold=True)
+        elif k == "name":
+            game.text(item[1], 32, game.BROWN, (cx, yy + 20), center=True, bold=True)
+        elif k == "line":
+            game.text(item[1], 18, game.BROWN, (cx, yy + 12), center=True)
+        elif k == "final":
+            game.text(item[1], 40, game.DPINK, (cx, yy + 28), center=True, bold=True)
+        elif k == "finalsub":
+            game.text(item[1], 26, game.BROWN, (cx, yy + 20), center=True)
+            for fx, col in ((cx - 130, game.PINK), (cx + 130, game.LAV), (cx - 170, game.BUTTER), (cx + 170, game.PINK)):
+                _flower(game, fx, yy + 20, 6, col)
+        elif k == "small":
+            game.text(item[1], 14, (160, 140, 125), (cx, yy + 14), center=True)
+    game.canvas.blit(_fade(game, "_fade_top", False), (clip.x, clip.y))
+    game.canvas.blit(_fade(game, "_fade_bot", True), (clip.x, clip.bottom - 60))
+    game.canvas.set_clip(None)
+
+    # vines framing the panel
+    _vine(game, 90, 40, 870, 40, 22)
+    _vine(game, 90, 555, 870, 555, 22)
+    _vine(game, 72, 60, 72, 535, 12)
+    _vine(game, 888, 60, 888, 535, 12)
+    for fx, fy in ((72, 40), (888, 40), (72, 555), (888, 555)):
+        _flower(game, fx, fy, 11, game.PINK)
+        _flower(game, fx + (14 if fx < 480 else -14), fy + (10 if fy < 300 else -10), 6, game.LAV)
+
+    game.text("Hold SPACE to speed up", 15, game.BROWN, (70, 590))
+    if game.button((790, 582, 140, 44), "Back", size=20) or game.keyhit(pygame.K_ESCAPE):
+        game.state = "menu"
+
+
+def draw_settings(game, dt):
+    game.bg()
+    game.card((180, 50, 600, 540), "Settings")
+    game.slider((300, 150, 300, 14), "master", "Master Volume")
+    game.slider((300, 215, 300, 14), "music", "Music Volume")
+    game.slider((300, 280, 300, 14), "sfx", "SFX Volume")
+    fs = game.settings["fullscreen"]
+    if game.button(
+        (300, 330, 360, 46),
+        f"Screen Mode: {'Fullscreen' if fs else 'Windowed'}",
+        col=game.SAGE,
+        size=20,
+    ):
+        game.settings["fullscreen"] = not fs
+        game.apply_display()
+    w, h = game.RES[game.settings["res"]]
+    if game.button((300, 385, 360, 46), f"Resolution: {w}x{h}", col=game.SAGE, size=20):
+        game.settings["res"] = (game.settings["res"] + 1) % len(game.RES)
+        if not game.settings["fullscreen"]:
+            game.apply_display()
+    game.text("Controls: WASD move | E interact | Click select | ESC pause", 16, game.BROWN, (game.W / 2, 455), center=True)
+    if game.button((380, 500, 200, 50), "Back"):
+        if isinstance(game.restaurant, RestaurantData):
+            game.restaurant.save_settings_only()
+        game.state = game.settings_back
