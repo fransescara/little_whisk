@@ -19,22 +19,63 @@ def draw_loading(game, dt):
         game.state = "menu"
 
 
+def _lighten(col, amt=14):
+    return tuple(min(255, v + amt) for v in col)
+
+
+def _menu_flower_cluster(game, x, y, s, col):
+    """Little flower with two leaves, used as menu decoration."""
+    _leaf(game, x - 4, y + 4, math.pi + 0.5, int(16 * s))
+    _leaf(game, x + 4, y + 4, -0.5, int(16 * s))
+    _flower(game, x, y, int(14 * s), col)
+    _flower(game, x + int(24 * s), y + int(14 * s), int(7 * s), game.BUTTER)
+    _flower(game, x - int(22 * s), y + int(16 * s), int(6 * s), game.LAV)
+
+
 def draw_menu(game, dt):
     game.bg()
-    game.text("Little Whisk", 78, game.DPINK, (game.W / 2, 95), center=True, bold=True)
-    game.text("Day One at Your Very Own Cafe", 26, game.BROWN, (game.W / 2, 155), center=True)
-    for i, (x, y) in enumerate([(120, 130), (840, 130), (160, 480), (800, 480)]):
-        pygame.draw.circle(game.canvas, game.SAGE, (x, y), 28 + i * 3)
-        pygame.draw.circle(game.canvas, game.PINK, (x, y), 8)
-    game.draw_avatar(game.W // 2, 250, 0, 1.4)
+    game.menu_t = getattr(game, "menu_t", 0.0) + dt
+    t = game.menu_t
+    cx = game.W // 2
+
+    # soft falling petals (behind everything)
+    _petals(game, t)
+
+    # decorations on the sides (kept away from the buttons)
+    for x, y, s, col in (
+        (100, 150, 1.2, game.PINK),
+        (860, 150, 1.2, game.PINK),
+        (70, 400, 0.9, game.LAV),
+        (890, 400, 0.9, game.LAV),
+    ):
+        _menu_flower_cluster(game, x, y, s, col)
+
+    # title with soft shadow + gentle bob
+    ty = 95 + math.sin(t * 2.0) * 2
+    game.text("Little Whisk", 78, (240, 190, 200), (cx + 3, ty + 4), center=True, bold=True)
+    game.text("Little Whisk", 78, game.DPINK, (cx, ty), center=True, bold=True)
+    game.text("Day One at Your Very Own Cafe", 26, game.BROWN, (cx, 155), center=True)
+
+    # bigger character with idle bounce
+    game.draw_avatar(cx, int(255 + math.sin(t * 3.0) * 3), 0, 1.6)
+
     labels = ["New Game", "Continue", "How to Play", "Achievements", "Settings", "Credits", "Exit"]
-    cols = [game.PINK, game.SAGE, game.BUTTER, game.BUTTER, game.LAV, game.BUTTER, (230, 200, 190)]
+    cols = [
+        game.PINK,
+        game.SAGE,
+        game.BUTTER,
+        (176, 214, 232),   # Achievements: soft blue
+        game.LAV,
+        (255, 210, 170),   # Credits: peach
+        (230, 200, 190),
+    ]
     for i, label in enumerate(labels):
         if label == "Exit":
             r = (game.W / 2 - 160, 340 + 3 * 66, 320, 52)
         else:
             r = (game.W / 2 - 330 + (i % 2) * 340, 340 + (i // 2) * 66, 320, 52)
         enabled = label != "Continue" or game.restaurant.has_save()
+
         if game.button(r, label, enabled=enabled, col=cols[i]):
             if label == "New Game":
                 game.setup_name = ""
@@ -58,6 +99,8 @@ def draw_menu(game, dt):
             elif label == "Exit":
                 pygame.quit()
                 raise SystemExit
+
+    game.text("Made with love by Escara, Gonzaga & Hebres", 14, (170, 140, 125), (cx, 615), center=True)
 
 
 def draw_howto(game, dt):
@@ -344,3 +387,4 @@ def draw_settings(game, dt):
         if isinstance(game.restaurant, RestaurantData):
             game.restaurant.save_settings_only()
         game.state = game.settings_back
+
