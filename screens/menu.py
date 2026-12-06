@@ -154,7 +154,11 @@ def draw_achievements(game, dt):
     r = game.restaurant
     game.card((100, 25, 760, 600), "Achievements")
     game.text(f"{len([a for a in ACH if a[0] in r.ach])}/{len(ACH)} unlocked", 18, game.BROWN, (game.W / 2, 94), center=True)
-    for i, (aid, name, desc, _t) in enumerate(ACH):
+    per = 16
+    pages = max(1, (len(ACH) + per - 1) // per)
+    game.ach_page = max(0, min(getattr(game, "ach_page", 0), pages - 1))
+    start = game.ach_page * per
+    for i, (aid, name, desc, _t) in enumerate(ACH[start:start + per]):
         x = 130 + (i // 8) * 360
         y = 112 + (i % 8) * 50
         got = aid in r.ach
@@ -163,6 +167,12 @@ def draw_achievements(game, dt):
         pygame.draw.circle(game.canvas, (230, 190, 80) if got else (200, 192, 185), (x + 22, y + 22), 12, 2)
         game.text(name, 16, game.BROWN if got else (150, 140, 130), (x + 44, y + 4), bold=True)
         game.text(desc, 12, game.BROWN if got else (160, 150, 140), (x + 44, y + 25))
+    if pages > 1:
+        if game.button((130, 540, 110, 48), "< Prev", enabled=game.ach_page > 0, size=16, col=game.LAV):
+            game.ach_page -= 1
+        if game.button((720, 540, 110, 48), "Next >", enabled=game.ach_page < pages - 1, size=16, col=game.LAV):
+            game.ach_page += 1
+        game.text(f"{game.ach_page + 1}/{pages}", 16, game.BROWN, (game.W / 2 + 140, 556), center=True)
     if game.button((380, 540, 200, 48), "Back"):
         game.state = getattr(game, "ach_back", "menu")
 

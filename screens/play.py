@@ -3,7 +3,8 @@ import random
 import pygame
 import achievements
 from customers import create_customer, REGULARS
-from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, get_unlocked_recipes
+from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, DESC, draw_dish_art, get_unlocked_recipes
+from .story import begin_story, _wrap
 
 EVENTS = {
     "rain": ("Rainy Day", "Fewer customers, but they are extra patient."),
@@ -305,7 +306,7 @@ def _goal_done(game):
     return _goal_value(game) >= g["target"]
 
 
-def start_day(game):
+def start_day(game, story=True):
     r = game.restaurant
     r.snapshot()
     r.day_start_coins = r.coins
@@ -376,8 +377,11 @@ def start_day(game):
     else:
         game.banner_sub = story
     game.closing = 0
+    game.unlock_pop = None
     game.state = "play"
     r.pending_shop = False
+    if story:
+        begin_story(game)  # visual-novel scene first, then the day starts
     if low:
         game.toast("A neighbour lent you " + ", ".join(sorted(set(low))) + ". Restock in the shop!", 4)
 
@@ -505,6 +509,10 @@ def _update_play(game, dt):
 
     if game.banner[1] > 0:
         game.banner = (game.banner[0], game.banner[1] - dt)
+    if game.unlock_pop:
+        game.unlock_pop[1] -= dt
+        if game.unlock_pop[1] <= 0:
+            game.unlock_pop = None
     _update_parts(game, dt)
     if game.closing > 0:
         game.closing -= dt
@@ -689,6 +697,12 @@ def _serve(game, c, dish):
     if frac > 0.5:
         st["fast"] += 1
     r.totals["served"] += 1
+
+    # first time this dish is served -> it unlocks in the Recipe Book
+    if c["order"] not in r.dishes:
+        r.dishes.append(c["order"])
+        game.unlock_pop = [c["order"], 4.0]
+        game.recipe_sel = list(RECIPES).index(c["order"])
 
     if c["name"] and stars >= 3:
         rec_d = r.regulars.setdefault(c["name"], dict(happy=0, visits=0))
@@ -1087,6 +1101,8 @@ def draw_play(game, dt=0.0):
         else:
             game.text(game.banner[0], 40, game.DPINK, rect.center, center=True, bold=True)
 
+    _draw_unlock_pop(game)
+
     if dt > 0:
         _bottom_bar(game)
 
@@ -1365,34 +1381,175 @@ def _draw_minigame(game, ck, rec, kind, dt):
         game.text("Burners full", 14, game.BROWN, (685, 410), center=True)
 
 
+def _draw_unlock_pop(game):
+    """Little card that slides down from the top when a new dish is unlocked."""
+    pop = getattr(game, "unlock_pop", None)
+    if not pop:
+        return
+    name, t = pop
+    age = 4.0 - t
+    k = max(0.0, min(age / 0.3, t / 0.3, 1.0))
+    ease = 1 - (1 - k) ** 3
+    y = 150 - (1 - ease) * 70
+    rect = pygame.Rect(0, 0, 400, 68)
+    rect.midtop = (game.W / 2, y)
+    game.rrect(rect, game.WHITE, 20, game.PINK, shadow=True)
+    game.draw_dish(name, rect.x + 38, rect.centery, 22)
+    game.text("New recipe unlocked!", 14, game.DPINK, (rect.x + 74, rect.y + 8), bold=True)
+    game.text(name, 24, game.BROWN, (rect.x + 74, rect.y + 24), bold=True)
+    game.text("Added to your Recipe Book (R)", 12, game.BROWN, (rect.x + 74, rect.y + 50))
+
+
+_SIL_CACHE = {}
+
+
+def _dish_silhouette(name, r):
+    """Gray cut-out of the food (no plate) for dishes that are still locked."""
+    key = (name, r)
+    if key not in _SIL_CACHE:
+        s = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+        if not draw_dish_art(s, name, r + 2, r + 2, r):
+            pygame.draw.circle(s, (255, 255, 255, 255), (r + 2, r + 2), int(r * 0.65))
+        mask = pygame.mask.from_surface(s)
+        _SIL_CACHE[key] = mask.to_surface(setcolor=(196, 184, 174, 255), unsetcolor=(0, 0, 0, 0))
+    return _SIL_CACHE[key]
+
+
+def _draw_dish_slot(game, name, x, y, r, unlocked):
+    if unlocked:
+        game.draw_dish(name, x, y, r)
+    else:
+        sil = _dish_silhouette(name, r)
+        game.canvas.blit(sil, (x - r - 2, y - r - 2))
+        game.text("?", int(r * 0.8), game.WHITE, (x, y), center=True, bold=True)
+
+
 def draw_recipes(game, dt):
+    """Open recipe book: dish grid on the left page, details on the right page.
+    A dish stays a gray '?' until it has been served to a customer once."""
+    r = game.restaurant
     if game.recipes_back == "play":
         draw_play(game, 0.0)
     else:
         game.bg()
-    game.card((150, 60, 660, 520), "Recipe Book")
-    names = get_unlocked_recipes(game.restaurant.owned)
-    per = 5
-    pages = max(1, (len(names) + per - 1) // per)
-    game.recipe_page = min(getattr(game, "recipe_page", 0), pages - 1)
-    pg = game.recipe_page
-    for i, n in enumerate(names[pg * per:(pg + 1) * per]):
-        y = 120 + i * 72
-        rr = RECIPES[n]
-        game.rrect((180, y, 600, 66), game.WHITE, 14, (225, 210, 195))
-        game.draw_dish(n, 215, y + 33, 22)
-        game.text(f"{n}  ({rr['price']} coins)", 20, game.BROWN, (255, y + 4), bold=True)
-        game.text(" + ".join(rr["ing"]), 15, game.DPINK, (255, y + 28))
-        game.text(rr["steps"], 14, game.BROWN, (255, y + 46))
-        mini = {"bar": "timing", "hold": "hold & release", "stir": "stir", "mash": "whisk"}[rr["game"]]
-        game.text(mini, 13, game.DPINK, (765, y + 8), right=True, bold=True)
-    if pages > 1:
-        if game.button((180, 525, 110, 40), "< Prev", enabled=pg > 0, size=16, col=game.LAV):
-            game.recipe_page -= 1
-        if game.button((670, 525, 110, 40), "Next >", enabled=pg < pages - 1, size=16, col=game.LAV):
-            game.recipe_page += 1
-        game.text(f"{pg + 1}/{pages}", 16, game.BROWN, (game.W / 2 + 110, 535), center=True)
-    if game.button((380, 525, 200, 40), "Close", size=20) or game.keyhit(pygame.K_ESCAPE, pygame.K_r):
+    ov = pygame.Surface((game.W, game.H), pygame.SRCALPHA)
+    ov.fill((60, 40, 40, 120))
+    game.canvas.blit(ov, (0, 0))
+
+    names = list(RECIPES)
+    total = len(names)
+    got = sum(1 for n in names if n in r.dishes)
+    per, cols = 12, 4
+    pages = max(1, (total + per - 1) // per)
+
+    # keyboard: arrows move the selection
+    sel = max(0, min(getattr(game, "recipe_sel", 0), total - 1))
+    for e in game.keys:
+        if e.key == pygame.K_LEFT:
+            sel = max(0, sel - 1)
+        elif e.key == pygame.K_RIGHT:
+            sel = min(total - 1, sel + 1)
+        elif e.key == pygame.K_UP:
+            sel = max(0, sel - cols)
+        elif e.key == pygame.K_DOWN:
+            sel = min(total - 1, sel + cols)
+    game.recipe_sel = sel
+    pg = max(0, min(game.recipe_page, pages - 1))
+    if not (pg * per <= sel < (pg + 1) * per):
+        pg = sel // per
+    game.recipe_page = pg
+
+    # ---- book cover + two pages
+    game.rrect((50, 36, 860, 570), game.PINK, 30, game.WHITE, shadow=True)
+    left = pygame.Rect(72, 66, 404, 516)
+    right = pygame.Rect(484, 66, 404, 516)
+    game.rrect(left, game.CREAM, 20, (214, 106, 122))
+    game.rrect(right, (255, 243, 222), 20, (214, 106, 122))
+    for pr in (left, right):  # faint notebook grid
+        for gx in range(pr.x + 20, pr.right - 10, 30):
+            pygame.draw.line(game.canvas, (244, 230, 210), (gx, pr.y + 18), (gx, pr.bottom - 18), 1)
+        for gy in range(pr.y + 20, pr.bottom - 10, 30):
+            pygame.draw.line(game.canvas, (244, 230, 210), (pr.x + 18, gy), (pr.right - 18, gy), 1)
+
+    # counter tab, like "12/56"
+    tab = pygame.Rect(0, 0, 150, 40)
+    tab.center = (left.centerx, 50)
+    game.rrect(tab, game.BUTTER, 12, (230, 190, 80))
+    game.text(f"{got}/{total}", 26, game.BROWN, tab.center, center=True, bold=True)
+    game.text("Recipe Book", 15, game.WHITE, (right.centerx, 49), center=True, bold=True)
+
+    # ---- left page: dish grid
+    page_names = names[pg * per:(pg + 1) * per]
+    for slot in range(per):
+        cx = left.x + 64 + (slot % cols) * 92
+        cy = left.y + 70 + (slot // cols) * 108
+        if slot >= len(page_names):
+            pygame.draw.circle(game.canvas, (236, 224, 206), (cx, cy), 30, 2)
+            continue
+        n = page_names[slot]
+        idx = pg * per + slot
+        hit = pygame.Rect(cx - 42, cy - 42, 84, 84)
+        if idx == sel:
+            pygame.draw.circle(game.canvas, (214, 106, 122), (cx, cy), 42, 4)
+        elif hit.collidepoint(game.mouse):
+            pygame.draw.circle(game.canvas, (240, 170, 178), (cx, cy), 41, 3)
+        _draw_dish_slot(game, n, cx, cy, 32, n in r.dishes)
+        if game.click and hit.collidepoint(game.click):
+            game.recipe_sel = idx
+            game.click = None
+            game.play("click")
+
+    # page arrows (only useful once there are more than 12 dishes)
+    py = left.bottom - 34
+    if game.button((left.x + 90, py - 18, 56, 36), "<", enabled=pg > 0, size=20, col=game.LAV):
+        game.recipe_page -= 1
+        game.recipe_sel = game.recipe_page * per
+    game.text(f"{pg + 1}/{pages}", 18, game.BROWN, (left.centerx, py), center=True, bold=True)
+    if game.button((left.right - 146, py - 18, 56, 36), ">", enabled=pg < pages - 1, size=20, col=game.LAV):
+        game.recipe_page += 1
+        game.recipe_sel = game.recipe_page * per
+
+    # ---- right page: details of the selected dish
+    n = names[game.recipe_sel]
+    rec = RECIPES[n]
+    unlocked = n in r.dishes
+    cx = right.centerx
+    pygame.draw.ellipse(game.canvas, (244, 200, 196), (cx - 120, 100, 240, 130))  # soft blob behind plate
+    _draw_dish_slot(game, n, cx, 160, 66, unlocked)
+    if unlocked:
+        game.text(n, 32, (92, 78, 140), (cx, 262), center=True, bold=True)
+        # ingredients
+        ing = rec["ing"]
+        gap = 86
+        x0 = cx - gap * (len(ing) - 1) / 2
+        for i, ig in enumerate(ing):
+            ix = int(x0 + i * gap)
+            _draw_ing_icon(game, ig, ix, 322)
+            game.text(ig, 14, game.BROWN, (ix, 354), center=True)
+        # description
+        font = game.f(17)
+        for i, ln in enumerate(_wrap(font, DESC.get(n, ""), right.w - 70)[:3]):
+            game.text(ln, 17, game.BROWN, (cx, 394 + i * 24), center=True)
+        # steps + price
+        game.text("Steps", 14, game.DPINK, (cx, 474), center=True, bold=True)
+        for i, ln in enumerate(_wrap(game.f(14), rec["steps"], right.w - 60)[:2]):
+            game.text(ln, 14, game.BROWN, (cx, 494 + i * 18), center=True)
+        mini = {"bar": "timing", "hold": "hold & release", "stir": "stir", "mash": "whisk"}[rec["game"]]
+        game.text(f"{rec['price']} coins  -  {mini}", 14, game.DPINK, (cx, 540), center=True, bold=True)
+    else:
+        game.text("???", 32, (150, 140, 130), (cx, 262), center=True, bold=True)
+        for i in range(len(rec["ing"])):
+            ix = int(cx - 86 * (len(rec["ing"]) - 1) / 2 + i * 86)
+            pygame.draw.circle(game.canvas, (225, 214, 200), (ix, 322), 20)
+            game.text("?", 22, game.WHITE, (ix, 322), center=True, bold=True)
+        game.text("Serve this dish to a customer", 17, game.BROWN, (cx, 400), center=True)
+        game.text("to unlock its recipe!", 17, game.BROWN, (cx, 424), center=True)
+        known = n in get_unlocked_recipes(r.owned)
+        if not known:
+            game.text("You haven't learned it yet - check the shop.", 14, game.DPINK, (cx, 470), center=True, bold=True)
+
+    # close
+    if game.button((right.right - 6, 30, 40, 40), "X", size=20, col=game.RED) or game.keyhit(pygame.K_ESCAPE, pygame.K_r):
         game.state = game.recipes_back
 
 
@@ -1416,7 +1573,7 @@ def draw_pause(game, dt):
     ):
         if game.confirm:
             r.restore()
-            start_day(game)
+            start_day(game, story=False)
         else:
             game.confirm = True
     if game.button((330, 385, 300, 54), "Save and Main Menu", col=game.SAGE, size=20):

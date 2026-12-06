@@ -66,6 +66,17 @@ GAME_HELP = {
     "mash": "Whisk it! Mash SPACE to fill the bar before time runs out",
 }
 
+DESC = {
+    "Pancakes": "Fluffy golden stacks with a pat of melting butter. The cafe's cozy classic.",
+    "Strawberry Toast": "Warm toast topped with sweet cream and fresh strawberries.",
+    "Lemonade": "Cool, sparkling and just tangy enough. Perfect for a sunny afternoon.",
+    "Waffles": "Crisp on the outside, soft inside, with little squares made for butter.",
+    "Cupcake": "A tiny frosted cake with a cherry on top. Tricky to bake, easy to love.",
+    "Hot Chocolate": "Warm milk and melted chocolate crowned with a cloud of cream.",
+    "Fruit Parfait": "Layers of cream, berries and sugar in a pretty glass.",
+    "Pasta": "Tender noodles tossed in a slow-simmered tomato sauce. A hearty favorite.",
+}
+
 START_RECIPES = ["Pancakes", "Strawberry Toast", "Lemonade"]
 OPTIONAL_RECIPES = ["Waffles", "Cupcake", "Hot Chocolate", "Fruit Parfait", "Pasta"]
 ING_ORDER = [

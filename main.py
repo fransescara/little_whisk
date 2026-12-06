@@ -28,6 +28,7 @@ from screens import (
     draw_pause,
     draw_summary,
     draw_shop,
+    draw_story,
 )
 
 W, H = 960, 640
@@ -134,6 +135,10 @@ class Game:
         self.intro_page = 0
         self.recipes_back = "play"
         self.recipe_page = 0
+        self.recipe_sel = 0
+        self.ach_page = 0
+        self.story = None
+        self.unlock_pop = None
         self.howto_page = 0
         self.ach_back = "menu"
         self.shop_tab = 0
@@ -163,6 +168,7 @@ class Game:
             "pause": draw_pause,
             "summary": draw_summary,
             "shop": draw_shop,
+            "story": draw_story,
         }
 
     def start_day(self):

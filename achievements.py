@@ -1,4 +1,5 @@
 from restaurant_data import DECOR
+from recipes import RECIPES
 
 # id, name, description, test(restaurant)
 ACH = [
@@ -35,6 +36,19 @@ ACH = [
     ("endless", "Endless Cafe", "Reach Endless Mode (Day 13)",
      lambda r: r.day >= 13),
 ]
+
+# one achievement for every dish: unlocked the first time it is served
+for _n in RECIPES:
+    ACH.append((
+        "dish_" + _n.lower().replace(" ", "_"),
+        "First " + _n,
+        "Serve " + _n + " to a customer",
+        lambda r, n=_n: n in r.dishes,
+    ))
+ACH.append((
+    "cookbook", "Cookbook Complete", "Unlock every dish in the Recipe Book",
+    lambda r: all(n in r.dishes for n in RECIPES),
+))
 
 
 def check(game):

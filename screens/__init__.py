@@ -16,6 +16,7 @@ from .play import (
     draw_summary,
 )
 from .shop import draw_shop
+from .story import draw_story
 
 __all__ = [
     "draw_loading",
@@ -33,4 +34,5 @@ __all__ = [
     "draw_pause",
     "draw_summary",
     "draw_shop",
+    "draw_story",
 ]

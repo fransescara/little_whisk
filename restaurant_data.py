@@ -65,6 +65,7 @@ class RestaurantData:
         self.totals = dict(served=0, perfect=0, lost=0, goals=0)
         self.ach = []
         self.flags = {}
+        self.dishes = []  # dishes served at least once (unlocked in the Recipe Book)
 
     def load_from_disk(self):
         if os.path.exists(self.save_file):
@@ -91,6 +92,7 @@ class RestaurantData:
             totals=self.totals,
             ach=self.ach,
             flags=self.flags,
+            dishes=self.dishes,
             settings=self.settings,
         )
         with open(self.save_file, "w", encoding="utf-8") as f:
@@ -122,6 +124,7 @@ class RestaurantData:
         self.totals.update(d.get("totals", {}))
         self.ach = list(d.get("ach", []))
         self.flags = dict(d.get("flags", {}))
+        self.dishes = list(d.get("dishes", []))
 
     def start_new_career(self, name, gender, avatar):
         self.reset_state()
@@ -133,7 +136,7 @@ class RestaurantData:
         self._snap = copy.deepcopy(dict(
             coins=self.coins, rep=self.rep, stock=self.stock,
             regulars=self.regulars, totals=self.totals,
-            ach=self.ach, flags=self.flags,
+            ach=self.ach, flags=self.flags, dishes=self.dishes,
         ))
 
     def restore(self):
@@ -146,6 +149,7 @@ class RestaurantData:
             self.totals = s["totals"]
             self.ach = s["ach"]
             self.flags = s["flags"]
+            self.dishes = s["dishes"]
 
     # ---- cafe stats ----
     def cozy_bonus(self):
