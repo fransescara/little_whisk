@@ -13,6 +13,7 @@ from recipes import RECIPES, draw_dish_art
 from characters import draw_avatar_art, draw_customer_art
 from restaurant_data import RestaurantData
 import ui_borders
+import transitions
 from screens import (
     draw_loading,
     draw_menu,
@@ -152,6 +153,7 @@ class Game:
         self.toast_t = 0.0
         self.toast_dur = 1.0
 
+        self.trans = transitions.Transition(W, H)
         self.gingham = self.make_gingham()
         self.init_audio()
 
@@ -488,11 +490,23 @@ class Game:
                 if e.type == pygame.KEYDOWN:
                     self.keys.append(e)
 
-            handler = self._screen_handlers.get(self.state)
-            if handler:
-                handler(self, dt)
+            tr = self.trans
+            if tr.input_blocked():             # no clicking things hidden under the cream
+                self.click = None
+                self.keys = []
+            if tr.phase == "cover":
+                self.canvas.blit(tr.snap, (0, 0))      # old screen stays frozen under the wave
+            else:
+                handler = self._screen_handlers.get(self.state)
+                before = self.state
+                if handler:
+                    handler(self, dt)
+                if not tr.active and transitions.wanted(before, self.state):
+                    tr.start(self.canvas.copy())       # the old screen was just drawn: pour cream over it
 
             self.draw_toast(dt)
+            tr.update(dt)
+            tr.draw(self.canvas)
             self.present()
 
 

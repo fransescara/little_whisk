@@ -1,9 +1,10 @@
 import math
+import os
 import pygame
 from restaurant_data import RestaurantData
 
 
-def draw_loading(game, dt):
+def _classic_loading(game, dt):
     game.bg()
     game.t += dt
     game.text("Little Whisk", 72, game.DPINK, (game.W / 2, 240), center=True, bold=True)
@@ -32,7 +33,7 @@ def _menu_flower_cluster(game, x, y, s, col):
     _flower(game, x - int(22 * s), y + int(16 * s), int(6 * s), game.LAV)
 
 
-def draw_menu(game, dt):
+def _classic_menu(game, dt):
     game.bg()
     game.menu_t = getattr(game, "menu_t", 0.0) + dt
     t = game.menu_t
@@ -400,3 +401,203 @@ def draw_settings(game, dt):
             game.restaurant.save_settings_only()
         game.state = game.settings_back
 
+
+# ------------------------------------------------------------------ premium look
+# Baking-table menu + loading screen.  Art lives in assets/ui (made by
+# tools/make_logo.py and tools/make_menu_bg.py).  If the art is missing the old
+# screens above are used, so the game never breaks.
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_INK = (122, 58, 70)
+_CREAM = (255, 249, 236)
+
+
+def _ui(game, name, alpha=False, folder="ui"):
+    cache = game.__dict__.setdefault("_ui_cache", {})
+    key = (folder, name)
+    if key not in cache:
+        try:
+            img = pygame.image.load(os.path.join(_ROOT, "assets", folder, name))
+            cache[key] = img.convert_alpha() if alpha else img.convert()
+        except Exception:
+            cache[key] = None
+    return cache[key]
+
+
+def _logo(game, scale):
+    cache = game.__dict__.setdefault("_logo_cache", {})
+    if scale not in cache:
+        img = _ui(game, "logo.png", True)
+        if img is None:
+            cache[scale] = None
+        else:
+            w, h = img.get_size()
+            cache[scale] = pygame.transform.smoothscale(img, (int(w * scale), int(h * scale)))
+    return cache[scale]
+
+
+def _shadow_text(game, s, size, col, pos, center=True, bold=True, sh=(92, 52, 40)):
+    game.text(s, size, sh, (pos[0] + 2, pos[1] + 2), center=center, bold=bold)
+    return game.text(s, size, col, pos, center=center, bold=bold)
+
+
+def _motes(game, t):
+    """Slow floating flour dust."""
+    c = game.canvas
+    cache = game.__dict__.setdefault("_mote_cache", {})
+    for r in (2, 3, 4):
+        if r not in cache:
+            sf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+            pygame.draw.circle(sf, (255, 252, 244, 120), (r + 1, r + 1), r)
+            cache[r] = sf
+    for i in range(18):
+        x = (i * 97 + math.sin(t * 0.5 + i * 1.7) * 28) % game.W
+        y = (game.H - ((t * (10 + (i % 4) * 4) + i * 61) % (game.H + 20))) % game.H
+        c.blit(cache[2 + i % 3], (x, y))
+
+
+def _twinkle(game, x, y, r, t, phase):
+    k = 0.5 + 0.5 * math.sin(t * 3.0 + phase)
+    col = (int(255), int(214 + 30 * k), int(130 + 110 * k))
+    rr = max(1, int(r * (0.5 + 0.7 * k)))
+    c = game.canvas
+    pygame.draw.polygon(c, col, [(x, y - rr * 2), (x + 1, y - 1), (x + rr * 2, y), (x + 1, y + 1),
+                                 (x, y + rr * 2), (x - 1, y + 1), (x - rr * 2, y), (x - 1, y - 1)])
+
+
+def draw_loading(game, dt):
+    bg = _ui(game, "table.png")
+    logo = _logo(game, 0.95)
+    if bg is None or logo is None:
+        return _classic_loading(game, dt)
+    game.t += dt
+    t = game.t
+    c = game.canvas
+    c.blit(bg, (0, 0))
+    soft = pygame.Surface((game.W, game.H), pygame.SRCALPHA)
+    soft.fill((70, 38, 24, 70))
+    c.blit(soft, (0, 0))
+    _motes(game, t)
+
+    cx = game.W // 2
+    lg = logo.get_rect(center=(cx, 238 + math.sin(t * 2.2) * 3))
+    c.blit(logo, lg)
+    for x, y, r, ph in ((lg.x + 70, lg.y + 20, 2, 0.0), (lg.right - 90, lg.y + 12, 3, 1.7), (lg.x + 20, lg.bottom - 60, 2, 3.1)):
+        _twinkle(game, x, y, r, t, ph)
+
+    prog = min(1.0, t / 1.7)
+    msgs = ["Sifting the flour...", "Whisking the batter...", "Preheating the oven...", "Almost ready!"]
+    msg = msgs[min(len(msgs) - 1, int(prog * len(msgs)))]
+    _shadow_text(game, msg, 24, _CREAM, (cx, 358), bold=False)
+
+    # bar: wooden tray with strawberry icing that fills up
+    bar = pygame.Rect(0, 0, 380, 30)
+    bar.center = (cx, 404)
+    pygame.draw.rect(c, (84, 50, 40), bar.move(0, 4), border_radius=16)
+    pygame.draw.rect(c, (255, 244, 226), bar, border_radius=16)
+    pygame.draw.rect(c, _INK, bar, 3, border_radius=16)
+    fw = max(0, int((bar.w - 10) * prog))
+    if fw > 6:
+        fill = pygame.Rect(bar.x + 5, bar.y + 5, fw, bar.h - 10)
+        pygame.draw.rect(c, game.PINK, fill, border_radius=10)
+        pygame.draw.rect(c, (252, 190, 198), (fill.x + 6, fill.y + 3, max(0, fill.w - 12), 4), border_radius=2)
+        for k in range(0, fw - 8, 18):          # little sprinkles in the icing
+            pygame.draw.circle(c, (255, 255, 255), (fill.x + 10 + k, fill.centery + (3 if (k // 18) % 2 else -2)), 2)
+    berry = _ui(game, "mini_strawberry.png", True, "borders")
+    if berry is not None:
+        hx = bar.x + 8 + int((bar.w - 16) * prog)
+        c.blit(berry, berry.get_rect(center=(hx, bar.centery - 2 + math.sin(t * 9) * 2)))
+    _shadow_text(game, f"{int(prog * 100)}%", 16, _CREAM, (cx, 440), bold=True)
+
+    fade = max(0.0, 1.0 - t / 0.35)             # soft fade-in from dark
+    if fade > 0:
+        ov = pygame.Surface((game.W, game.H))
+        ov.fill((40, 22, 18))
+        ov.set_alpha(int(255 * fade))
+        c.blit(ov, (0, 0))
+    if t > 1.9:
+        game.state = "menu"
+
+
+def _menu_item(game, label, cx, cy, enabled, t, idx):
+    """Plain text entry on the baking paper. Hover = strawberry pointer + pink text."""
+    rect = pygame.Rect(0, 0, 320, 40)
+    rect.center = (cx, cy)
+    hov = enabled and rect.collidepoint(game.mouse)
+    size = 31
+    if not enabled:
+        col = (196, 178, 160)
+    elif hov:
+        col = game.DPINK
+    else:
+        col = game.BROWN
+    wob = math.sin(t * 5 + idx) * 1.5 if hov else 0
+    r = game.text(label, size, col, (cx, cy + wob), center=True, bold=True)
+    if hov:
+        berry = _ui(game, "mini_strawberry.png", True, "borders")
+        if berry is not None:
+            game.canvas.blit(berry, berry.get_rect(center=(r.x - 26, cy + wob)))
+            game.canvas.blit(berry, berry.get_rect(center=(r.right + 26, cy + wob)))
+        y = r.bottom + 1
+        for x in range(r.x, r.right, 10):       # stitched underline
+            pygame.draw.line(game.canvas, (244, 170, 180), (x, y), (min(x + 5, r.right), y), 2)
+    if enabled and game.click and rect.collidepoint(game.click):
+        game.click = None
+        game.play("click")
+        return True
+    return False
+
+
+def draw_menu(game, dt):
+    bg = _ui(game, "table_paper.png")
+    logo = _logo(game, 0.82)
+    if bg is None or logo is None:
+        return _classic_menu(game, dt)
+    game.menu_t = getattr(game, "menu_t", 0.0) + dt
+    t = game.menu_t
+    c = game.canvas
+    cx = game.W // 2
+    c.blit(bg, (0, 0))
+    _motes(game, t)
+
+    # logo with whisk, gently floating
+    lg = logo.get_rect(center=(cx + 18, 112 + math.sin(t * 2.0) * 3))
+    c.blit(logo, lg)
+    for x, y, r, ph in ((lg.x + 86, lg.y + 14, 2, 0.0), (lg.centerx + 40, lg.y + 10, 3, 1.4),
+                        (lg.right - 80, lg.y + 40, 2, 2.6), (lg.x + 26, lg.centery, 2, 4.0)):
+        _twinkle(game, x, y, r, t, ph)
+
+    # tagline on the paper
+    game.text("Day One at Your Very Own Cafe", 19, (150, 108, 98), (cx, 242), center=True)
+    for dx in (-1, 1):
+        pygame.draw.line(c, (232, 208, 176), (cx + dx * 120, 262), (cx + dx * 200, 262), 2)
+    pygame.draw.circle(c, game.PINK, (cx, 262), 4)
+    pygame.draw.circle(c, game.BUTTER, (cx, 262), 2)
+
+    labels = ["New Game", "Continue", "How to Play", "Achievements", "Settings", "Credits", "Exit"]
+    for i, label in enumerate(labels):
+        enabled = label != "Continue" or game.restaurant.has_save()
+        if _menu_item(game, label, cx, 296 + i * 44, enabled, t, i):
+            if label == "New Game":
+                game.setup_name = ""
+                game.setup_gender = 3
+                game.setup_avatar = 0
+                game.state = "setup"
+            elif label == "Continue":
+                game.load_game()
+            elif label == "How to Play":
+                game.howto_page = 0
+                game.state = "howto"
+            elif label == "Achievements":
+                game.ach_back = "menu"
+                game.state = "achievements"
+            elif label == "Settings":
+                game.settings_back = "menu"
+                game.state = "settings"
+            elif label == "Credits":
+                game.credits_t = 0.0
+                game.state = "credits"
+            elif label == "Exit":
+                pygame.quit()
+                raise SystemExit
+
+    _shadow_text(game, "Made with love by Escara, Gonzaga & Hebres", 14, _CREAM, (cx, 620), bold=False)

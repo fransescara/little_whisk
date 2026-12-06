@@ -15,14 +15,16 @@ S = 3                       # supersampling factor
 INK = (112, 78, 62)         # pencil line colour
 INK_SOFT = (160, 124, 104)  # lighter second stroke
 
-OX, OY, KW, KH = 0, 60, 490, 420     # region of the drawing below ...
-SHIFT = 64                           # ... which is pushed down so it clears the order tickets
+OX, OY, KW, KH = 0, 0, 490, 490      # the scene is drawn straight in screen coordinates
+SHIFT = 0
+RUN_DY = 6        # the stove run + appliances sit against the wall (design y + 6 = screen y)
+CTR_DY = 64       # the serving counter (design y + 64 = screen y)
 
 # where the player stands to use each station (canvas coords)
 STATIONS = {
-    "stove": dict(stand=(86, 296), mark=(84, 192), label="stove"),
-    "toaster": dict(stand=(190, 296), mark=(190, 152), label="toaster"),
-    "blender": dict(stand=(268, 296), mark=(314, 170), label="blender"),
+    "stove": dict(stand=(86, 262), mark=(84, 128), label="stove"),
+    "toaster": dict(stand=(188, 262), mark=(188, 98), label="toaster"),
+    "blender": dict(stand=(270, 262), mark=(310, 124), label="blender"),
 }
 USE_RANGE = 62
 
@@ -159,16 +161,28 @@ class Pen:
         return topp
 
 
+    def fbox(self, x, y, w, h, depth, front, top, r=5, lw=1.5, inset=None):
+        """Front-view box: the face toward the player + a shallow top face seen from a
+        little above (no sideways slant), so it still looks 3D but squares up with the room."""
+        ins = depth * 0.32 if inset is None else inset
+        topp = [(x, y), (x + w, y), (x + w - ins, y - depth), (x + ins, y - depth)]
+        self.shape(topp, top[0], top[1], lw)
+        self.rrect(x, y, w, h, r, front[0], front[1], lw)
+        return topp
+
+
 # ----------------------------------------------------------------- scene
 def _build_scene():
     p = Pen(KW, KH, OX, OY, seed=11)
+    p.oy = -RUN_DY          # stove run + appliances: pushed up against the wall
 
     # floor shadows
-    p.soft_shadow(170, 212, 150, 9, 70)
+    p.soft_shadow(170, 210, 150, 8, 70)
 
     # ---------------- back wall decor: utensil rack, dried herbs, plant shelf
     steel = ((190, 198, 208), (150, 158, 170))
     wood_ = ((232, 196, 150), (206, 168, 124))
+    p.ox = -160                      # utensil rack: moved right so it does not hide behind the toaster
     p.rrect(158, 76, 66, 5, 2, wood_[0], wood_[1], 1.3)
     p.line((170, 81), (170, 98), 1.6, (140, 146, 158))
     p.ellipse(170, 102, 5, 4.2, steel[0], steel[1], 1.1)
@@ -177,6 +191,7 @@ def _build_scene():
     p.line((204, 81), (204, 92), 1.6, (140, 146, 158))
     p.stroke(ell_pts(204, 100, 4, 8, 12), 1.1, closed=True, double=False)
     p.line((204, 92), (204, 108), 1.0)
+    p.ox = -64                       # dried herbs
     p.rrect(332, 76, 74, 4, 2, wood_[0], wood_[1], 1.2)
     for hx in (348, 370):
         p.line((hx, 80), (hx, 90), 1.2)
@@ -188,6 +203,7 @@ def _build_scene():
     p.line((390, 92), (399, 92), 0.8)
     p.line((390, 96), (397, 96), 0.8)
     p.line((390, 100), (399, 100), 0.8)
+    p.ox = -66                       # plant shelf
     p.rrect(414, 100, 66, 5, 2, wood_[0], wood_[1], 1.3)
     p.line((420, 105), (420, 111), 1.2)
     p.line((474, 105), (474, 111), 1.2)
@@ -198,9 +214,14 @@ def _build_scene():
     for dx_ in (-6, -2, 2, 6):
         p.shape([(454 + dx_ - 2, 90), (454 + dx_ * 1.6, 76), (454 + dx_ + 2, 90)], (120, 176, 126), (92, 148, 100), 0.9)
 
-    # ---------------- ONE continuous counter run: stove + counter sit flush
-    DX, DY = 14, 22
+    p.ox = 0
+    # ---------------- ONE continuous counter run, front view, flush against the wall
+    DY, INS = 20, 6
     run_r, fy, fh = 312, 160, 48
+    cxm = (26 + run_r) / 2.0
+
+    def bx(x):                      # back edge is a touch narrower -> gentle perspective
+        return x + (cxm - x) * INS / (cxm - 26)
     # hood + chimney on the wall above the stove
     p.rrect(68, 76, 28, 24, 4, (206, 220, 218), (176, 194, 194), 1.3)
     p.shape([(34, 114), (130, 114), (116, 96), (48, 96)], (210, 224, 222), (172, 190, 190), 1.5, hatch=40)
@@ -208,23 +229,22 @@ def _build_scene():
     p.dot(60, 105, 2, (255, 226, 160))
     p.dot(104, 105, 2, (255, 226, 160))
     # top face of the whole run, slate hob over the stove part
-    p.shape([(26, fy), (run_r, fy), (run_r + DX, fy - DY), (26 + DX, fy - DY)], (255, 247, 234), (247, 232, 210), 1.5)
-    p.shape([(26, fy), (138, fy), (138 + DX, fy - DY), (26 + DX, fy - DY)], (150, 170, 168), (118, 138, 138), 1.5)
-    # right end of the run
-    p.shape([(run_r, fy + 2), (run_r + DX, fy - DY + 2), (run_r + DX, fy + fh - DY - 2), (run_r, fy + fh - 2)],
-            (214, 176, 166), (200, 160, 150), 1.5, hatch=80)
+    p.shape([(26, fy), (run_r, fy), (bx(run_r), fy - DY), (bx(26), fy - DY)], (255, 247, 234), (247, 232, 210), 1.5)
+    p.shape([(26, fy), (138, fy), (bx(138), fy - DY), (bx(26), fy - DY)], (150, 170, 168), (118, 138, 138), 1.5)
     # counter front + doors
     p.rrect(138, fy, run_r - 138, fh, 4, (252, 228, 218), (236, 202, 192), 1.5)
     for dx_ in (0, 52, 104):
         p.rrect(144 + dx_, 168, 50, 34, 5, (255, 238, 230), (244, 214, 206), 1.1)
         p.dot(188 + dx_, 185, 1.8, INK)
     p.hatch(rr_pts(138, fy, run_r - 138, fh, 4), 28, gap=5)
+    # little toe-kick so the run looks like it stands on the floor
+    p.rrect(30, fy + fh, run_r - 30, 5, 2, (214, 176, 166), (190, 150, 140), 1.0)
     # stove front
     p.rrect(26, fy, 112, fh, 5, (250, 243, 233), (228, 214, 206), 1.5)
     # burners (2 x 2) on the hob
-    for bx, by in ((55, 152), (107, 152), (60, 144), (112, 144)):
-        p.ellipse(bx, by, 12, 3.6, (72, 74, 84), (52, 54, 64), 1.0)
-        p.ellipse(bx, by, 6, 2, (255, 176, 130), (255, 140, 110), 0.7)
+    for bx_, by in ((55, 152), (107, 152), (57, 144), (109, 144)):
+        p.ellipse(bx_, by, 12, 3.6, (72, 74, 84), (52, 54, 64), 1.0)
+        p.ellipse(bx_, by, 6, 2, (255, 176, 130), (255, 140, 110), 0.7)
     # frying pan with a pancake stack
     p.shape([(66, 150), (88, 149), (88, 152.5), (66, 153)], (150, 110, 90), (130, 90, 74), 1.0)
     p.ellipse(55, 151.5, 16, 5.2, (60, 62, 74), (42, 44, 56), 1.2)
@@ -247,25 +267,25 @@ def _build_scene():
     p.shape([(107.4, 190), (117, 190), (112.2, 195.5)], (240, 130, 140), None, 0.5, ink=False)
     p.hatch(rr_pts(26, fy, 112, fh, 5), 26, gap=5)
 
-    # ---------------- toaster (on counter)
-    p.soft_shadow(194, 156, 34, 5, 70)
-    tb = p.box(166, 126, 44, 28, 10, 9, ((255, 208, 214), (244, 170, 186)),
-               ((255, 232, 232), (250, 210, 214)), ((226, 150, 168), (210, 130, 150)), r=7)
-    for sx in (176, 192):          # slots + toast slices
-        p.shape([(sx, 119), (sx + 10, 119), (sx + 13, 124), (sx + 3, 124)], (96, 70, 66), (70, 50, 48), 0.9)
-        p.shape(rr_pts(sx + 1.5, 108, 9, 14, 3), (240, 196, 130), (222, 168, 98), 1.1)
+    # ---------------- toaster (on counter), front view
+    p.soft_shadow(188, 156, 34, 5, 70)
+    p.fbox(166, 126, 44, 28, 9, ((255, 208, 214), (244, 170, 186)),
+           ((255, 232, 232), (250, 210, 214)), r=7)
+    for sx in (172, 190):          # slots + toast slices
+        p.shape([(sx, 119), (sx + 11, 119), (sx + 12, 123.5), (sx - 1, 123.5)], (96, 70, 66), (70, 50, 48), 0.9)
+        p.shape(rr_pts(sx + 1, 108, 9, 14, 3), (240, 196, 130), (222, 168, 98), 1.1)
         p.shape([(sx + 3, 111), (sx + 8, 111), (sx + 8, 117), (sx + 3, 117)], (252, 222, 168), None, 0.5, ink=False)
-    p.rrect(171, 138, 22, 10, 4, (252, 240, 236), (240, 222, 220), 1.0)    # chrome plate
-    p.dot(199, 143, 2.6, (255, 244, 220))                                  # dial
-    p.stroke(ell_pts(199, 143, 2.6, 2.6, 12), 0.9, closed=True, double=False)
-    p.line((207, 132), (207, 148), 1.6)                                     # lever
-    p.rrect(204.5, 135, 5, 5, 2, (255, 244, 220), None, 1.0)
+    p.rrect(172, 138, 22, 10, 4, (252, 240, 236), (240, 222, 220), 1.0)    # chrome plate
+    p.dot(200, 143, 2.6, (255, 244, 220))                                  # dial
+    p.stroke(ell_pts(200, 143, 2.6, 2.6, 12), 0.9, closed=True, double=False)
+    p.line((206, 132), (206, 148), 1.6)                                     # lever
+    p.rrect(203.5, 135, 5, 5, 2, (255, 244, 220), None, 1.0)
     p.hatch(rr_pts(166, 126, 44, 28, 7), 30, gap=4)
 
     # ---------------- blender (on counter)
-    p.soft_shadow(272, 156, 28, 5, 70)
-    p.box(254, 136, 34, 18, 7, 6, ((255, 214, 220), (240, 176, 190)),
-          ((255, 236, 236), (250, 214, 218)), ((222, 150, 166), (206, 130, 148)), r=5)
+    p.soft_shadow(271, 156, 28, 5, 70)
+    p.fbox(254, 136, 34, 18, 6, ((255, 214, 220), (240, 176, 190)),
+           ((255, 236, 236), (250, 214, 218)), r=5)
     p.dot(262, 146, 2.2, (255, 244, 220))
     p.dot(270, 146, 2.2, (255, 244, 220))
     p.dot(278, 146, 2.2, (255, 244, 220))
@@ -285,10 +305,11 @@ def _build_scene():
     p.hatch(jug, 22, gap=6)
 
     # ---------------- serving counter: the food slots sit on top of it
+    p.oy = -CTR_DY
     p.soft_shadow(176, 416, 150, 8, 60)
     cy0, ch = 372, 42
-    p.box(28, cy0, 280, ch, 14, 20, ((252, 228, 218), (236, 202, 192)), ((255, 247, 234), (247, 232, 210)),
-          ((214, 176, 166), (200, 160, 150)), r=4)
+    p.fbox(28, cy0, 280, ch, 20, ((252, 228, 218), (236, 202, 192)), ((255, 247, 234), (247, 232, 210)),
+           r=4, inset=9)
     for i in range(4):
         p.rrect(34 + i * 68, cy0 + 6, 62, 30, 5, (255, 238, 230), (244, 214, 206), 1.1)
         p.dot(88 + i * 68, cy0 + 21, 1.8, INK)

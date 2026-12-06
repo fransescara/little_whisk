@@ -507,7 +507,7 @@ def _update_play(game, dt):
         p[0] += dx / n * 230 * dt
         p[1] += dy / n * 230 * dt
     p[0] = max(30, min(930, p[0]))
-    p[1] = max(270, min(535, p[1]))
+    p[1] = max(236, min(535, p[1]))
     if p[0] < 332 and 408 < p[1] < 488:  # the serving counter is solid
         opts = [(p[1] - 408, 1, 408), (488 - p[1], 1, 488), (332 - p[0], 0, 332)]
         _, axis, val = min(opts)
@@ -932,8 +932,8 @@ def draw_play(game, dt=0.0):
         pygame.draw.rect(c, (200, 120, 90), (895, 175, 30, 25))
         pygame.draw.circle(c, game.SAGE, (910, 165), 20)
     if "lamp" in r.owned:
-        pygame.draw.rect(c, game.BROWN, (265, 175, 6, 40))
-        pygame.draw.polygon(c, game.BUTTER, [(255, 175), (281, 175), (270, 150), (266, 150)])
+        pygame.draw.rect(c, game.BROWN, (345, 180, 6, 40))
+        pygame.draw.polygon(c, game.BUTTER, [(335, 180), (361, 180), (350, 155), (346, 155)])
     if "art" in r.owned:
         for ax, col in ((600, game.PINK), (660, game.SAGE), (720, game.LAV)):
             pygame.draw.rect(c, game.BROWN, (ax, 82, 44, 38), 3, border_radius=4)
@@ -968,6 +968,34 @@ def draw_play(game, dt=0.0):
             pygame.draw.ellipse(c, game.BUTTER, (x - 54, y - 36, 108, 68), 3)
         elif busy.get(i) == "ordered":
             pygame.draw.ellipse(c, game.SAGE, (x - 54, y - 36, 108, 68), 3)
+
+    # Order tickets: a rail just above the Recipes / Pause / Shop bar
+    ords = sorted([q for q in game.customers if q["state"] == "ordered"], key=lambda q: q["ot"])
+    if not ords:
+        game.text("ORDER TICKETS", 13, (196, 148, 128), (16, 508), bold=True)
+        game.text("Orders will appear here once you take them.", 15, (176, 134, 116), (16, 530))
+    now_s = pygame.time.get_ticks() / 1000
+    for i, o in enumerate(ords[:7]):
+        rect = pygame.Rect(14 + i * 132, 502, 124, 64)
+        sel = o["id"] == game.selected
+        fr = max(0, o["pat"]) / o["maxpat"]
+        urgent = fr < 0.25 and int(now_s * 3) % 2 == 0
+        border = game.RED if urgent else (game.DPINK if sel else (225, 210, 195))
+        # drop shadow + card
+        game.rrect(rect.move(0, 3), (235, 205, 200), 10)
+        game.rrect(rect, game.WHITE, 10, border)
+        pygame.draw.circle(c, (255, 235, 225), (rect.right - 22, rect.y + 22), 17)
+        game.draw_dish(o["order"], rect.right - 22, rect.y + 22, 12)
+        game.text(o["order"], 14, game.BROWN, (rect.x + 8, rect.y + 6), bold=True)
+        cooking = any(s["cid"] == o["id"] for s in game.sim)
+        label = "ready!" if (o["cooked"] and not cooking) else ("simmering" if cooking else "to cook")
+        game.text(label, 13, game.SAGE if o["cooked"] else game.DPINK, (rect.x + 8, rect.y + 28))
+        pygame.draw.rect(c, (225, 210, 195), (rect.x + 8, rect.y + 48, 108, 7), border_radius=4)
+        pc = game.SAGE if fr > 0.5 else (game.BUTTER if fr > 0.25 else game.RED)
+        pygame.draw.rect(c, pc, (rect.x + 8, rect.y + 48, max(2, 108 * fr), 7), border_radius=4)
+        if game.click and rect.collidepoint(game.click):
+            game.selected = o["id"]
+            game.click = None
 
     for cu in sorted(game.customers, key=lambda q: q["pos"][1]):
         game.draw_customer(cu)
@@ -1053,34 +1081,6 @@ def draw_play(game, dt=0.0):
         game.text(tag, 13, game.DPINK, (game.W - 205, 51), center=True, bold=True)
     game.rrect((game.W - 100, 40, 84, 22), game.WHITE, 10, (225, 210, 195))
     game.text(f"Rep Lv {r.rep_level()}", 13, game.BROWN, (game.W - 58, 51), center=True, bold=True)
-
-    # Order tickets
-    ords = sorted([q for q in game.customers if q["state"] == "ordered"], key=lambda q: q["ot"])
-    if not ords:
-        game.text("ORDER TICKETS", 13, (225, 170, 175), (16, 78), bold=True)
-        game.text("Orders will appear here once you take them.", 15, (200, 160, 160), (16, 102))
-    now_s = pygame.time.get_ticks() / 1000
-    for i, o in enumerate(ords[:7]):
-        rect = pygame.Rect(14 + i * 132, 72, 124, 64)
-        sel = o["id"] == game.selected
-        fr = max(0, o["pat"]) / o["maxpat"]
-        urgent = fr < 0.25 and int(now_s * 3) % 2 == 0
-        border = game.RED if urgent else (game.DPINK if sel else (225, 210, 195))
-        # drop shadow + card
-        game.rrect(rect.move(0, 3), (235, 205, 200), 10)
-        game.rrect(rect, game.WHITE, 10, border)
-        pygame.draw.circle(c, (255, 235, 225), (rect.right - 22, rect.y + 22), 17)
-        game.draw_dish(o["order"], rect.right - 22, rect.y + 22, 12)
-        game.text(o["order"], 14, game.BROWN, (rect.x + 8, rect.y + 6), bold=True)
-        cooking = any(s["cid"] == o["id"] for s in game.sim)
-        label = "ready!" if (o["cooked"] and not cooking) else ("simmering" if cooking else "to cook")
-        game.text(label, 13, game.SAGE if o["cooked"] else game.DPINK, (rect.x + 8, rect.y + 28))
-        pygame.draw.rect(c, (225, 210, 195), (rect.x + 8, rect.y + 48, 108, 7), border_radius=4)
-        pc = game.SAGE if fr > 0.5 else (game.BUTTER if fr > 0.25 else game.RED)
-        pygame.draw.rect(c, pc, (rect.x + 8, rect.y + 48, max(2, 108 * fr), 7), border_radius=4)
-        if game.click and rect.collidepoint(game.click):
-            game.selected = o["id"]
-            game.click = None
 
     if game.banner[1] > 0:
         sub = game.banner_sub
