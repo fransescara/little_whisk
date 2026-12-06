@@ -12,6 +12,21 @@ EVENTS = {
     "birthday": ("Birthday Party", "Serve the birthday guest for 2.5x pay!"),
 }
 
+DAY_STORY = {
+    1: "Opening day. Nobody knows your name yet.",
+    2: "Word is spreading around town.",
+    3: "A few familiar faces are coming back.",
+    4: "The bunnies keep telling their friends.",
+    5: "Your cafe is starting to feel like home.",
+    6: "The cats have decided you're worth the wait.",
+    7: "A full week! The bell never stops ringing.",
+    8: "Even the bears are lining up now.",
+    9: "People are calling this place their favorite.",
+    10: "Little Whisk is the talk of the town.",
+    11: "Tomorrow could be the biggest day yet.",
+    12: "Last day of your first season. Make it count!",
+}
+
 
 # ---------------------------------------------------------------- helpers
 def _seat(game, c):
@@ -21,6 +36,223 @@ def _seat(game, c):
 
 def _add_float(game, s, x, y, col=None):
     game.floaties.append((s, x, y, 1.6, col or game.BROWN))
+
+
+# ------------------------------------------------------- effects + cozy background
+def _heart(c, x, y, s, col):
+    pygame.draw.circle(c, col, (x - s // 2, y), s // 2 + 1)
+    pygame.draw.circle(c, col, (x + s // 2, y), s // 2 + 1)
+    pygame.draw.polygon(c, col, [(x - s - 1, y + 1), (x + s + 1, y + 1), (x, y + s + 3)])
+
+
+# ------------------------------------------------------- juice / effects
+FACE_DY = -24  # ayusin kung hindi tama ang pwesto ng mukha
+
+
+def _burst(game, x, y, kinds, n=12):
+    for _ in range(n):
+        a = random.uniform(-math.pi * 0.95, -math.pi * 0.05)  # pataas
+        sp = random.uniform(90, 210)
+        game.parts.append(dict(
+            kind=random.choice(kinds), x=x, y=y,
+            vx=math.cos(a) * sp, vy=math.sin(a) * sp,
+            t=0.0, life=random.uniform(0.7, 1.1), s=random.randint(5, 9),
+        ))
+
+
+def _puff(game, x, y):
+    for _ in range(8):
+        game.parts.append(dict(
+            kind="puff", x=x + random.uniform(-14, 14), y=y + random.uniform(-6, 6),
+            vx=random.uniform(-45, 45), vy=random.uniform(-70, -20),
+            t=0.0, life=random.uniform(0.6, 0.9), s=random.randint(8, 13),
+        ))
+
+
+def _update_parts(game, dt):
+    for p in game.parts:
+        p["t"] += dt
+        p["x"] += p["vx"] * dt
+        p["y"] += p["vy"] * dt
+        if p["kind"] != "puff":
+            p["vy"] += 320 * dt  # gravity
+    game.parts = [p for p in game.parts if p["t"] < p["life"]]
+
+
+def _star(cv, x, y, r, col):
+    pts = []
+    for i in range(10):
+        ang = -math.pi / 2 + i * math.pi / 5
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((x + math.cos(ang) * rr, y + math.sin(ang) * rr))
+    pygame.draw.polygon(cv, col, pts)
+    pygame.draw.polygon(cv, (230, 190, 80), pts, 1)
+
+
+def _draw_parts(game):
+    cv = game.canvas
+    for p in game.parts:
+        k = 1 - p["t"] / p["life"]
+        x, y = int(p["x"]), int(p["y"])
+        if p["kind"] == "heart":
+            _heart(cv, x, y, max(2, int(p["s"] * (0.5 + 0.5 * k))), game.DPINK)
+        elif p["kind"] == "star":
+            _star(cv, x, y, max(3, p["s"] * (0.6 + 0.6 * k)), game.BUTTER)
+        else:  # puff
+            r = int(p["s"] * (1 + (1 - k) * 1.2))
+            s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+            pygame.draw.circle(s, (235, 228, 222, int(190 * k)), (r, r), r)
+            cv.blit(s, (x - r, y - r))
+
+
+def _draw_happy_face(game, c):
+    cv = game.canvas
+    x, y = int(c["pos"][0]), int(c["pos"][1]) + FACE_DY
+    for ex in (-8, 8):  # ^ ^ na mata
+        pygame.draw.arc(cv, game.BROWN, (x + ex - 4, y - 4, 8, 8), 0.3, math.pi - 0.3, 2)
+    pygame.draw.arc(cv, game.BROWN, (x - 6, y + 1, 12, 9), math.pi + 0.4, 2 * math.pi - 0.4, 2)
+    for bx in (-14, 14):  # blush
+        pygame.draw.circle(cv, (255, 170, 180), (x + bx, y + 5), 3)
+
+
+# ------------------------------------------------------- cozy background
+def _shade(col, d):
+    return tuple(max(0, min(255, v + d)) for v in col[:3])
+
+
+def _build_bg(game):
+    """Isang beses lang ginagawa ang buong background, tapos naka-cache na."""
+    W, H = game.W, game.H
+    rng = random.Random(42)
+    s = pygame.Surface((W, H))
+    wood = game.WOOD
+    top, bot = 142, 570
+
+    # --- sahig: planks na may magkakaibang kulay, seams, grain at buhol
+    s.fill(wood)
+    pw = 60
+    for x in range(0, W, pw):
+        y = top - rng.randint(0, 120)
+        while y < bot:
+            ph = rng.randint(110, 210)
+            tone = rng.randint(-9, 7)
+            y0 = max(y, top)
+            y1 = min(y + ph, bot)
+            if y1 > y0:
+                rect = pygame.Rect(x, y0, pw, y1 - y0)
+                pygame.draw.rect(s, _shade(wood, tone), rect)
+                for _ in range(3):  # grain
+                    gx = x + rng.randint(8, pw - 8)
+                    gy = rect.y + rng.randint(0, max(0, rect.h - 40))
+                    gl = rng.randint(14, 38)
+                    pygame.draw.line(s, _shade(wood, tone - 12), (gx, gy),
+                                     (gx + rng.randint(-2, 2), min(gy + gl, rect.bottom)), 1)
+                if rng.random() < 0.18 and rect.h > 50:  # buhol
+                    kx = x + rng.randint(14, pw - 14)
+                    ky = rect.y + rng.randint(15, rect.h - 15)
+                    pygame.draw.ellipse(s, _shade(wood, tone - 16), (kx - 5, ky - 3, 10, 7), 1)
+                    pygame.draw.ellipse(s, _shade(wood, tone - 10), (kx - 2, ky - 1, 4, 3))
+                pygame.draw.line(s, _shade(wood, -26), (x, rect.bottom - 1), (x + pw, rect.bottom - 1), 2)
+                pygame.draw.line(s, _shade(wood, 12), (x, rect.bottom + 1), (x + pw, rect.bottom + 1), 1)
+            y += ph
+        pygame.draw.line(s, _shade(wood, -24), (x, top), (x, bot), 2)
+        pygame.draw.line(s, _shade(wood, 12), (x + 2, top), (x + 2, bot), 1)
+
+    # --- dingding: guhit-guhit na wallpaper, wainscot, chair rail at baseboard
+    pygame.draw.rect(s, (255, 235, 225), (0, 66, W, 76))
+    for x in range(0, W, 40):
+        pygame.draw.rect(s, (255, 242, 234), (x, 66, 20, 52))
+    for x in range(10, W, 40):
+        for yy in range(78, 116, 20):
+            pygame.draw.circle(s, (252, 226, 220), (x + (10 if (yy // 20) % 2 else 0), yy), 2)
+    pygame.draw.rect(s, (250, 217, 212), (0, 122, W, 14))
+    for x in range(0, W, 48):
+        pygame.draw.rect(s, (243, 203, 200), (x + 6, 125, 36, 8), 1, border_radius=3)
+    pygame.draw.rect(s, (255, 248, 240), (0, 118, W, 5))
+    pygame.draw.rect(s, (255, 248, 240), (0, 134, W, 8))
+    pygame.draw.line(s, game.PINK, (0, 142), (W, 142), 4)
+
+    # malambot na anino sa ilalim ng dingding
+    sh = pygame.Surface((W, 12), pygame.SRCALPHA)
+    for i in range(12):
+        pygame.draw.line(sh, (120, 80, 60, int(55 * (1 - i / 12) ** 2)), (0, i), (W, i))
+    s.blit(sh, (0, 144))
+
+    # skirting sa gilid
+    for sx in (0, W - 8):
+        pygame.draw.rect(s, _shade(wood, -32), (sx, 146, 8, bot - 146))
+    # --- kusina: checkered tiles na may rounded corners
+    pygame.draw.rect(s, _shade(wood, -30), (22, 156, 200, 200), border_radius=14)
+    kt = pygame.Surface((200, 200), pygame.SRCALPHA)
+    t1, t2 = game.TILE, _shade(game.TILE, 12)
+    for ty in range(5):
+        for tx in range(5):
+            pygame.draw.rect(kt, t1 if (tx + ty) % 2 == 0 else t2, (tx * 40, ty * 40, 40, 40))
+    mask = pygame.Surface((200, 200), pygame.SRCALPHA)
+    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, 200, 200), border_radius=14)
+    kt.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    s.blit(kt, (20, 150))
+    pygame.draw.rect(s, _shade(game.TILE, -40), (20, 150, 200, 200), 3, border_radius=14)
+
+    # --- welcome runner mula sa pinto
+    dx = int(game.DOOR[0])
+    rr = pygame.Rect(dx - 38, 430, 76, 120)
+    pygame.draw.rect(s, _shade(wood, -34), rr.move(3, 4), border_radius=10)
+    for fx in range(rr.x + 6, rr.right - 4, 8):  # palawit
+        pygame.draw.line(s, (255, 246, 236), (fx, rr.y - 6), (fx, rr.y), 2)
+    pygame.draw.rect(s, (246, 196, 202), rr, border_radius=10)
+    pygame.draw.rect(s, (255, 246, 236), rr.inflate(-14, -14), 3, border_radius=8)
+    for yy in range(rr.y + 28, rr.bottom - 20, 26):
+        pygame.draw.polygon(s, (255, 246, 236), [(dx, yy - 7), (dx + 7, yy), (dx, yy + 7), (dx - 7, yy)])
+        pygame.draw.polygon(s, (236, 160, 170), [(dx, yy - 3), (dx + 3, yy), (dx, yy + 3), (dx - 3, yy)])
+
+    # --- sinag ng araw na parang galing sa bintana
+    sun = pygame.Surface((W, H), pygame.SRCALPHA)
+    for k in range(3):
+        x0 = 640 + k * 95
+        pygame.draw.polygon(sun, (255, 243, 196, 34),
+                            [(x0, 150), (x0 + 60, 150), (x0 - 150, 480), (x0 - 210, 480)])
+    s.blit(sun, (0, 0))
+
+    # --- mainit na glow sa gitna + vignette sa gilid
+    sw, sh_ = 96, 64
+    vg = pygame.Surface((sw, sh_), pygame.SRCALPHA)
+    for yy in range(sh_):
+        for xx in range(sw):
+            nx = (xx / (sw - 1) - 0.5) * 2
+            ny = (yy / (sh_ - 1) - 0.5) * 2
+            d = math.hypot(nx * 0.9, ny)
+            if d < 0.6:
+                vg.set_at((xx, yy), (255, 232, 180, int(26 * (1 - d / 0.6))))
+            else:
+                a = int(78 * min(1.0, (d - 0.6) / 0.7) ** 1.5)
+                vg.set_at((xx, yy), (110, 60, 50, a))
+    s.blit(pygame.transform.smoothscale(vg, (W, H)), (0, 0))
+    return s.convert()
+
+
+def _draw_motes(game):
+    """Maliliit na alikabok na kumikislap sa sinag ng araw."""
+    if not hasattr(game, "_motes"):
+        rng = random.Random(9)
+        game._motes = [
+            (rng.uniform(300, 920), rng.uniform(0, 400), rng.uniform(0, 6.28),
+             rng.uniform(5, 12), rng.choice((2, 3)))
+            for _ in range(16)
+        ]
+        game._mote_spr = {}
+        for rad in (2, 3):
+            sp = pygame.Surface((rad * 4, rad * 4), pygame.SRCALPHA)
+            pygame.draw.circle(sp, (255, 248, 220, 70), (rad * 2, rad * 2), rad * 2)
+            pygame.draw.circle(sp, (255, 255, 240, 230), (rad * 2, rad * 2), rad)
+            game._mote_spr[rad] = sp
+    t = pygame.time.get_ticks() / 1000
+    for bx, by, ph, spd, rad in game._motes:
+        x = bx + math.sin(t * 0.5 + ph) * 16
+        y = 160 + (by - t * spd) % 380
+        spr = game._mote_spr[rad]
+        spr.set_alpha(int(110 + 90 * math.sin(t * 1.3 + ph)))
+        game.canvas.blit(spr, (x - rad * 2, y - rad * 2))
 
 
 def _announce(game, names):
@@ -121,6 +353,7 @@ def start_day(game):
     game.sim = []
     game.customers = []
     game.floaties = []
+    game.parts = []
     game.cid = 0
     game.selected = None
     game.spawned = 0
@@ -134,13 +367,14 @@ def start_day(game):
         earned=0, served=0, lost=0, stars=[], perfect=0,
         streak=0, best_combo=0, fast=0,
     )
-    game.banner = (f"Day {r.day} - OPEN!", 2.6 if (ev or endless) else 2.0)
+    story = DAY_STORY.get(r.day, "")
+    game.banner = (f"Day {r.day} - OPEN!", 2.6 if (ev or endless) else (3.0 if story else 2.0))
     if ev:
         game.banner_sub = EVENTS[ev][1]
     elif endless:
         game.banner_sub = "Endless Mode: how long can you keep up?"
     else:
-        game.banner_sub = ""
+        game.banner_sub = story
     game.closing = 0
     game.state = "play"
     r.pending_shop = False
@@ -198,6 +432,7 @@ def _lose_customer(game, c):
     r.totals["lost"] += 1
     r.add_rep(-2)
     _add_float(game, "Left unhappy...", c["pos"][0], c["pos"][1] - 50, game.RED)
+    _puff(game, c["pos"][0], c["pos"][1] - 20)
     game.play("bad")
 
 
@@ -270,6 +505,7 @@ def _update_play(game, dt):
 
     if game.banner[1] > 0:
         game.banner = (game.banner[0], game.banner[1] - dt)
+    _update_parts(game, dt)
     if game.closing > 0:
         game.closing -= dt
         if game.closing <= 0:
@@ -295,6 +531,7 @@ def _update_play(game, dt):
             if d < 4:
                 if c["state"] == "walk":
                     c["state"] = "wait"
+                    c["arr"] = pygame.time.get_ticks()
                     game.play("bell")
                 else:
                     game.customers.remove(c)
@@ -468,6 +705,14 @@ def _serve(game, c, dish):
     game.held.remove(dish)
     _add_float(game, f"+{pay} coins", c["pos"][0], c["pos"][1] - 60, game.DPINK)
     game.play("coin")
+
+    # hearts at stars kapag masaya ang customer
+    sx, sy = c["pos"][0], c["pos"][1] - 40
+    if stars >= 5:
+        _burst(game, sx, sy, ["heart", "star"], 16)
+    elif stars == 4:
+        _burst(game, sx, sy, ["heart"], 10)
+
     if game.selected == c["id"]:
         game.selected = None
     _announce(game, achievements.check(game))
@@ -515,6 +760,8 @@ def _finish_cook(game, hit):
         3,
     )
     game.play("coin" if q > 1 else "bad")
+    label, col = [("", None), ("Rough...", game.RED), ("Tasty!", game.SAGE), ("PERFECT!", game.DPINK)][q]
+    _add_float(game, label, game.player[0], game.player[1] - 100, col)
     game.state = "play"
 
 
@@ -563,16 +810,17 @@ def _bottom_bar(game):
     if h:
         game.text(h, 17, game.BROWN, (285, 596))
     else:
-        game.text("E: interact   T: toss dish   R: recipes   ESC: pause", 17, game.BROWN, (285, 596))
+        # key chips: [E] interact  [T] toss dish  [R] recipes  [Esc] pause
+        kx = 285
+        for key, label in (("E", "interact"), ("T", "toss dish"), ("R", "recipes"), ("Esc", "pause")):
+            w = 38 if len(key) > 1 else 26
+            game.rrect((kx, 583, w, 26), game.WHITE, 7, (200, 180, 165), shadow=True)
+            game.text(key, 14, game.DPINK, (kx + w // 2, 596), center=True, bold=True)
+            game.text(label, 15, game.BROWN, (kx + w + 7, 587))
+            kx += w + 92
     mx = game.restaurant.max_hold()
     if mx > 1:
         game.text(f"Carrying {len(game.held)}/{mx}", 16, game.DPINK, (game.W - 20, 596), right=True, bold=True)
-
-
-def _heart(c, x, y, s, col):
-    pygame.draw.circle(c, col, (x - s // 2, y), s // 2 + 1)
-    pygame.draw.circle(c, col, (x + s // 2, y), s // 2 + 1)
-    pygame.draw.polygon(c, col, [(x - s - 1, y + 1), (x + s + 1, y + 1), (x, y + s + 3)])
 
 
 def _draw_rain(game):
@@ -588,6 +836,15 @@ def _draw_rain(game):
         pygame.draw.line(c, (190, 210, 240), (x, y), (x - 4, y + 14), 2)
 
 
+def _soft_shadow(game, y, h=10):
+    if not hasattr(game, "_shadow_ov"):
+        s = pygame.Surface((game.W, h), pygame.SRCALPHA)
+        for i in range(h):
+            pygame.draw.line(s, (120, 80, 60, int(55 * (1 - i / h) ** 2)), (0, i), (game.W, i))
+        game._shadow_ov = s
+    game.canvas.blit(game._shadow_ov, (0, y))
+
+
 def _draw_stove_area(game):
     c = game.canvas
     r = game.restaurant
@@ -596,8 +853,16 @@ def _draw_stove_area(game):
         pygame.draw.circle(c, (70, 70, 80), (cx, 205), 20)
         pygame.draw.circle(c, (255, 130, 90), (cx, 205), 8)
     game.text("STOVE (E)", 16, game.WHITE, (115, 255), center=True, bold=True)
-    pygame.draw.rect(c, game.WHITE, (45, 280, 60, 60), border_radius=8)
-    game.text("fridge", 14, game.BROWN, (75, 310), center=True)
+
+    # fridge: two doors, handles, magnet
+    fr_col = (160, 185, 200)
+    game.rrect((45, 272, 62, 72), (232, 243, 248), 10, fr_col)
+    pygame.draw.line(c, fr_col, (48, 300), (103, 300), 2)
+    pygame.draw.rect(c, fr_col, (94, 280, 4, 14), border_radius=2)
+    pygame.draw.rect(c, fr_col, (94, 307, 4, 22), border_radius=2)
+    _heart(c, 62, 286, 4, game.DPINK)
+    game.text("fridge", 11, (130, 160, 180), (70, 322), center=True, bold=True)
+
     for i in range(r.sim_slots()):
         sx = 118 + i * 50
         game.rrect((sx, 283, 44, 58), (245, 240, 235), 10, (200, 190, 180))
@@ -634,16 +899,11 @@ def draw_play(game, dt=0.0):
 
     r = game.restaurant
     c = game.canvas
-    c.fill(game.WOOD)
-    for x in range(0, game.W, 60):
-        pygame.draw.line(c, (220, 186, 140), (x, 70), (x, 570), 2)
-    pygame.draw.rect(c, (255, 235, 225), (0, 66, game.W, 76))
-    pygame.draw.line(c, game.PINK, (0, 142), (game.W, 142), 4)
-    pygame.draw.rect(c, game.TILE, (20, 150, 200, 200), border_radius=14)
-    for i in range(0, 200, 40):
-        pygame.draw.line(c, (190, 215, 200), (20 + i, 150), (20 + i, 350), 2)
-        pygame.draw.line(c, (190, 215, 200), (20, 150 + i), (220, 150 + i), 2)
+    if not hasattr(game, "_bg_cache"):
+        game._bg_cache = _build_bg(game)
+    c.blit(game._bg_cache, (0, 0))
     _draw_stove_area(game)
+    _draw_motes(game)
 
     if "rug" in r.owned:
         pygame.draw.ellipse(c, game.LAV, (400, 310, 160, 80))
@@ -671,17 +931,40 @@ def draw_play(game, dt=0.0):
         pygame.draw.circle(c, game.BROWN, (850, 116), 2)
         pygame.draw.circle(c, game.BROWN, (862, 116), 2)
 
-    pygame.draw.rect(c, (160, 110, 80), (game.DOOR[0] - 35, 548, 70, 22), border_radius=6)
+    # door mat
+    mat = pygame.Rect(game.DOOR[0] - 40, 546, 80, 24)
+    game.rrect(mat, (170, 120, 90), 8, (140, 95, 70))
+    for mx_ in range(mat.x + 10, mat.right - 6, 12):
+        pygame.draw.line(c, (195, 150, 115), (mx_, mat.y + 5), (mx_, mat.bottom - 5), 2)
+    game.text("WELCOME", 11, game.CREAM, mat.center, center=True, bold=True)
+
+    # tables
+    busy = {cu["table"]: cu["state"] for cu in game.customers if cu["state"] in ("wait", "ordered", "eating")}
     for i in range(game.ntables):
         x, y = game.TABLES[i]
         col = game.LAV if i == 5 else game.PINK
-        pygame.draw.ellipse(c, col, (x - 50, y - 28, 100, 64))
-        pygame.draw.ellipse(c, game.WHITE, (x - 50, y - 28, 100, 64), 3)
-        for gx in range(-40, 41, 20):
-            pygame.draw.line(c, (255, 200, 205) if i != 5 else (225, 215, 240), (x + gx, y - 20), (x + gx, y + 28), 2)
+        light = (225, 215, 240) if i == 5 else (255, 205, 210)
+        # shadow
+        pygame.draw.ellipse(c, (200, 160, 115), (x - 54, y - 18, 108, 66))
+        # table top (cloth) + hem
+        pygame.draw.ellipse(c, light, (x - 50, y - 30, 100, 62))
+        pygame.draw.ellipse(c, col, (x - 50, y - 32, 100, 60))
+        pygame.draw.ellipse(c, light, (x - 36, y - 24, 72, 42), 2)
+        pygame.draw.ellipse(c, game.WHITE, (x - 50, y - 32, 100, 60), 3)
+        # tiny flower centerpiece when the table is empty
+        if i not in busy:
+            pygame.draw.circle(c, game.BUTTER, (x, y - 8), 5)
+            pygame.draw.circle(c, game.WHITE, (x, y - 8), 5, 1)
+        # highlight when occupied
+        if busy.get(i) == "wait":
+            pygame.draw.ellipse(c, game.BUTTER, (x - 54, y - 36, 108, 68), 3)
+        elif busy.get(i) == "ordered":
+            pygame.draw.ellipse(c, game.SAGE, (x - 54, y - 36, 108, 68), 3)
 
     for cu in sorted(game.customers, key=lambda q: q["pos"][1]):
         game.draw_customer(cu)
+        if cu["state"] == "eating":
+            _draw_happy_face(game, cu)
         if cu["state"] == "eating":
             tx, ty = game.TABLES[cu["table"]]
             game.draw_dish(cu["order"], int(tx), int(ty), 14)
@@ -715,28 +998,36 @@ def draw_play(game, dt=0.0):
     if game.event == "rain":
         _draw_rain(game)
 
+    _draw_parts(game)
+
     for s, x, y, t, col in game.floaties:
         game.text(s, 22, col, (x, y), center=True, bold=True)
 
     # Top bar
     pygame.draw.rect(c, game.CREAM, (0, 0, game.W, 66))
     pygame.draw.line(c, game.PINK, (0, 66), (game.W, 66), 3)
-    game.text(f"Day {r.day}", 28, game.DPINK, (20, 12), bold=True)
-    game.text(
-        f"Customers {min(game.stats['served'] + game.stats['lost'], game.total)}/{game.total}",
-        20, game.BROWN, (170, 10),
-    )
-    pygame.draw.circle(c, game.BUTTER, (480, 22), 12)
-    pygame.draw.circle(c, (230, 190, 80), (480, 22), 12, 3)
-    game.text(f"{r.coins} coins", 22, game.BROWN, (500, 9), bold=True)
-    is_open = game.closing <= 0
-    game.text(
-        "OPEN" if is_open else "CLOSED", 22,
-        game.SAGE if is_open else game.RED,
-        (game.W - 20, 10), right=True, bold=True,
-    )
+    game.text(f"Day {r.day}", 30, game.DPINK, (20, 14), bold=True)
+
+    # row 1: customers pill, coins pill, combo, open/closed
+    served_n = min(game.stats["served"] + game.stats["lost"], game.total)
+    game.rrect((165, 8, 150, 26), game.WHITE, 12, (225, 210, 195))
+    game.text(f"Customers {served_n}/{game.total}", 16, game.BROWN, (240, 21), center=True, bold=True)
+
+    game.rrect((335, 8, 150, 26), game.WHITE, 12, (230, 190, 80))
+    pygame.draw.circle(c, game.BUTTER, (353, 21), 9)
+    pygame.draw.circle(c, (230, 190, 80), (353, 21), 9, 2)
+    game.text(f"{r.coins} coins", 17, game.BROWN, (372, 12), bold=True)
+
     if game.stats["streak"] >= 2:
-        game.text(f"Combo x{game.stats['streak']}", 20, game.DPINK, (690, 10), bold=True)
+        game.rrect((505, 8, 120, 26), game.DPINK, 12, game.WHITE)
+        game.text(f"Combo x{game.stats['streak']}", 16, game.WHITE, (565, 21), center=True, bold=True)
+
+    is_open = game.closing <= 0
+    op_col = game.SAGE if is_open else game.RED
+    game.rrect((game.W - 100, 8, 84, 26), op_col, 12, game.WHITE)
+    game.text("OPEN" if is_open else "CLOSED", 16, game.WHITE, (game.W - 58, 21), center=True, bold=True)
+
+    # row 2: goal (left), event tag + rep (right)
     g = game.goal
     gv = _goal_value(game)
     done = _goal_done(game)
@@ -744,31 +1035,41 @@ def draw_play(game, dt=0.0):
         gt = f"Goal: {g['text']} ({gv} lost)"
     else:
         gt = f"Goal: {g['text']} ({min(gv, g['target'])}/{g['target']})"
-    game.text(gt + (" - done!" if done and g["kind"] != "nolost" else ""), 14,
-              game.SAGE if (done and g["kind"] != "nolost") else game.BROWN, (170, 41), bold=done)
+    gdone = done and g["kind"] != "nolost"
+    game.text(gt + (" - done!" if gdone else ""), 14,
+              game.SAGE if gdone else game.BROWN, (165, 42), bold=gdone)
+
     tag = EVENTS[game.event][0] if game.event else ("Endless Mode" if r.day > 12 else "")
     if tag:
-        game.text(tag, 15, game.DPINK, (610, 42), bold=True)
-    game.text(f"Rep Lv {r.rep_level()}", 15, game.BROWN, (game.W - 20, 42), right=True, bold=True)
+        game.rrect((game.W - 290, 40, 170, 22), (255, 225, 230), 10, game.DPINK)
+        game.text(tag, 13, game.DPINK, (game.W - 205, 51), center=True, bold=True)
+    game.rrect((game.W - 100, 40, 84, 22), game.WHITE, 10, (225, 210, 195))
+    game.text(f"Rep Lv {r.rep_level()}", 13, game.BROWN, (game.W - 58, 51), center=True, bold=True)
 
     # Order tickets
     ords = sorted([q for q in game.customers if q["state"] == "ordered"], key=lambda q: q["ot"])
+    if not ords:
+        game.text("ORDER TICKETS", 13, (225, 170, 175), (16, 78), bold=True)
+        game.text("Orders will appear here once you take them.", 15, (200, 160, 160), (16, 102))
+    now_s = pygame.time.get_ticks() / 1000
     for i, o in enumerate(ords[:7]):
         rect = pygame.Rect(14 + i * 132, 72, 124, 64)
         sel = o["id"] == game.selected
-        game.rrect(rect, game.WHITE, 10, game.DPINK if sel else (225, 210, 195))
-        game.text(o["order"], 16, game.BROWN, (rect.x + 8, rect.y + 6), bold=True)
+        fr = max(0, o["pat"]) / o["maxpat"]
+        urgent = fr < 0.25 and int(now_s * 3) % 2 == 0
+        border = game.RED if urgent else (game.DPINK if sel else (225, 210, 195))
+        # drop shadow + card
+        game.rrect(rect.move(0, 3), (235, 205, 200), 10)
+        game.rrect(rect, game.WHITE, 10, border)
+        pygame.draw.circle(c, (255, 235, 225), (rect.right - 22, rect.y + 22), 17)
+        game.draw_dish(o["order"], rect.right - 22, rect.y + 22, 12)
+        game.text(o["order"], 14, game.BROWN, (rect.x + 8, rect.y + 6), bold=True)
         cooking = any(s["cid"] == o["id"] for s in game.sim)
         label = "ready!" if (o["cooked"] and not cooking) else ("simmering" if cooking else "to cook")
-        game.text(
-            label, 14,
-            game.SAGE if o["cooked"] else game.DPINK,
-            (rect.x + 8, rect.y + 28),
-        )
-        fr = max(0, o["pat"]) / o["maxpat"]
+        game.text(label, 13, game.SAGE if o["cooked"] else game.DPINK, (rect.x + 8, rect.y + 28))
         pygame.draw.rect(c, (225, 210, 195), (rect.x + 8, rect.y + 48, 108, 7), border_radius=4)
         pc = game.SAGE if fr > 0.5 else (game.BUTTER if fr > 0.25 else game.RED)
-        pygame.draw.rect(c, pc, (rect.x + 8, rect.y + 48, 108 * fr, 7), border_radius=4)
+        pygame.draw.rect(c, pc, (rect.x + 8, rect.y + 48, max(2, 108 * fr), 7), border_radius=4)
         if game.click and rect.collidepoint(game.click):
             game.selected = o["id"]
             game.click = None
@@ -790,6 +1091,117 @@ def draw_play(game, dt=0.0):
         _bottom_bar(game)
 
 
+def _draw_ing_icon(game, name, cx, cy):
+    """Simple cartoon icon for each ingredient, drawn with pygame shapes."""
+    c = game.canvas
+    line = (150, 120, 100)
+    n = name.lower()
+    # white plate behind the icon so it pops on any button color
+    pygame.draw.circle(c, game.WHITE, (cx, cy), 20)
+    pygame.draw.circle(c, (235, 225, 215), (cx, cy), 20, 2)
+
+    if n == "flour":
+        pygame.draw.rect(c, (245, 238, 222), (cx - 12, cy - 6, 24, 22), border_radius=6)
+        pygame.draw.rect(c, line, (cx - 12, cy - 6, 24, 22), 2, border_radius=6)
+        top = [(cx - 8, cy - 6), (cx + 8, cy - 6), (cx + 5, cy - 13), (cx - 5, cy - 13)]
+        pygame.draw.polygon(c, (245, 238, 222), top)
+        pygame.draw.polygon(c, line, top, 2)
+        pygame.draw.line(c, game.PINK, (cx - 8, cy - 6), (cx + 8, cy - 6), 3)
+        pygame.draw.rect(c, game.PINK, (cx - 6, cy + 3, 12, 7), border_radius=3)
+    elif n == "egg":
+        pygame.draw.ellipse(c, (255, 252, 244), (cx - 16, cy - 10, 32, 24))
+        pygame.draw.ellipse(c, line, (cx - 16, cy - 10, 32, 24), 2)
+        pygame.draw.circle(c, (250, 196, 60), (cx - 1, cy + 2), 7)
+        pygame.draw.circle(c, (255, 225, 130), (cx - 3, cy), 2)
+    elif n == "milk":
+        body = (cx - 9, cy - 5, 18, 21)
+        pygame.draw.rect(c, game.WHITE, body)
+        pygame.draw.rect(c, (150, 190, 235), (cx - 9, cy + 3, 18, 8))
+        roof = [(cx - 9, cy - 5), (cx + 9, cy - 5), (cx + 6, cy - 13), (cx - 6, cy - 13)]
+        pygame.draw.polygon(c, game.WHITE, roof)
+        pygame.draw.polygon(c, line, roof, 2)
+        pygame.draw.rect(c, line, body, 2)
+    elif n == "bread":
+        pygame.draw.circle(c, (222, 170, 100), (cx - 8, cy - 4), 8)
+        pygame.draw.circle(c, (222, 170, 100), (cx + 8, cy - 4), 8)
+        pygame.draw.rect(c, (222, 170, 100), (cx - 15, cy - 4, 30, 18), border_radius=6)
+        pygame.draw.rect(c, (240, 205, 140), (cx - 10, cy + 1, 20, 9), border_radius=4)
+        pygame.draw.rect(c, (160, 110, 60), (cx - 15, cy - 4, 30, 18), 2, border_radius=6)
+    elif n == "cream":
+        for ex, ey, ew, eh in ((-13, 4, 26, 10), (-10, -3, 20, 9), (-6, -10, 12, 8)):
+            pygame.draw.ellipse(c, (255, 245, 248), (cx + ex, cy + ey, ew, eh))
+            pygame.draw.ellipse(c, (225, 190, 200), (cx + ex, cy + ey, ew, eh), 2)
+        pygame.draw.circle(c, (214, 70, 90), (cx + 1, cy - 12), 3)
+    elif n == "strawberry":
+        pygame.draw.circle(c, (225, 70, 90), (cx, cy - 1), 12)
+        pygame.draw.polygon(c, (225, 70, 90), [(cx - 12, cy), (cx + 12, cy), (cx, cy + 17)])
+        for sx, sy in ((-5, -3), (4, -4), (0, 3), (-4, 6), (5, 3)):
+            pygame.draw.circle(c, (255, 220, 120), (cx + sx, cy + sy), 1)
+        pygame.draw.polygon(c, (110, 170, 100), [(cx - 9, cy - 9), (cx, cy - 15), (cx + 9, cy - 9), (cx, cy - 6)])
+    elif n == "lemon":
+        pygame.draw.polygon(c, (252, 232, 80), [(cx - 15, cy + 1), (cx - 19, cy - 1), (cx - 14, cy - 4)])
+        pygame.draw.polygon(c, (252, 232, 80), [(cx + 15, cy + 1), (cx + 19, cy - 1), (cx + 14, cy - 4)])
+        pygame.draw.ellipse(c, (252, 232, 80), (cx - 15, cy - 9, 30, 20))
+        pygame.draw.ellipse(c, (200, 170, 40), (cx - 15, cy - 9, 30, 20), 2)
+        pygame.draw.circle(c, (255, 250, 200), (cx - 5, cy - 3), 3)
+    elif n == "water":
+        pygame.draw.circle(c, (110, 180, 235), (cx, cy + 5), 11)
+        pygame.draw.polygon(c, (110, 180, 235), [(cx - 10, cy + 2), (cx + 10, cy + 2), (cx, cy - 14)])
+        pygame.draw.circle(c, (200, 230, 250), (cx - 4, cy + 4), 3)
+    elif n == "butter":
+        pygame.draw.polygon(c, (200, 160, 70), [(cx - 14, cy - 2), (cx - 6, cy - 10), (cx + 14, cy - 10), (cx + 14, cy + 8), (cx - 14, cy + 8)])
+        pygame.draw.rect(c, (252, 230, 140), (cx - 14, cy - 2, 24, 14), border_radius=2)
+        pygame.draw.polygon(c, (255, 242, 180), [(cx - 14, cy - 2), (cx - 6, cy - 10), (cx + 14, cy - 10), (cx + 6, cy - 2)])
+        pygame.draw.polygon(c, (255, 242, 180), [(cx + 10, cy - 2), (cx + 14, cy - 10), (cx + 14, cy + 8), (cx + 10, cy + 12)])
+        pygame.draw.rect(c, (200, 160, 70), (cx - 14, cy - 2, 24, 14), 2, border_radius=2)
+        pygame.draw.line(c, (255, 252, 220), (cx - 10, cy + 3), (cx - 3, cy + 3), 2)
+    elif n == "noodles":
+        pygame.draw.ellipse(c, (245, 220, 160), (cx - 14, cy - 8, 28, 20))
+        for off in (-8, -3, 2, 7):
+            pygame.draw.arc(c, (210, 175, 100), (cx + off - 8, cy - 8, 16, 18), 3.5, 6.0, 2)
+        pygame.draw.ellipse(c, (200, 160, 90), (cx - 14, cy - 8, 28, 20), 2)
+        pygame.draw.rect(c, (240, 130, 130), (cx - 14, cy + 6, 28, 8), border_radius=4)
+        pygame.draw.rect(c, (200, 90, 100), (cx - 14, cy + 6, 28, 8), 2, border_radius=4)
+    elif n == "tomato":
+        pygame.draw.circle(c, (235, 80, 70), (cx, cy + 2), 13)
+        pygame.draw.circle(c, (180, 50, 50), (cx, cy + 2), 13, 2)
+        pygame.draw.circle(c, (255, 170, 160), (cx - 5, cy - 2), 3)
+        pygame.draw.polygon(c, (100, 170, 90), [(cx - 9, cy - 7), (cx - 2, cy - 10), (cx, cy - 15), (cx + 2, cy - 10), (cx + 9, cy - 7), (cx + 3, cy - 5), (cx, cy - 8), (cx - 3, cy - 5)])
+    elif n == "sugar":
+        for dx, dy in ((-9, 5), (5, 5), (-2, -7)):
+            cube = (cx + dx - 7, cy + dy - 7, 14, 14)
+            pygame.draw.rect(c, game.WHITE, cube, border_radius=3)
+            pygame.draw.rect(c, (200, 195, 210), cube, 2, border_radius=3)
+            pygame.draw.circle(c, (225, 220, 235), (cx + dx - 2, cy + dy - 2), 2)
+    else:
+        pygame.draw.circle(c, ING_COL.get(name, (220, 220, 220)), (cx, cy), 13)
+        pygame.draw.circle(c, line, (cx, cy), 13, 2)
+
+
+def _draw_bowl(game, ck, cx, cy, steam=False):
+    """Little mixing bowl that fills up as ingredients are picked."""
+    c = game.canvas
+    pop = ck.get("pop", 0.0)
+    if pop > 0:
+        cx += int(math.sin(pop * 40) * 3)
+    pygame.draw.ellipse(c, (220, 200, 180), (cx - 46, cy + 24, 92, 14))
+    pygame.draw.ellipse(c, (255, 252, 246), (cx - 40, cy - 10, 80, 44))
+    pygame.draw.ellipse(c, (235, 222, 210), (cx - 34, cy - 12, 68, 20))
+    for i, ing in enumerate(ck["used"]):
+        px = cx - 20 + (i * 14) % 41
+        py = cy - 6 - (i // 3) * 5
+        pygame.draw.circle(c, ING_COL.get(ing, (220, 220, 220)), (px, py), 8)
+        pygame.draw.circle(c, (255, 255, 255), (px - 2, py - 3), 2)
+    pygame.draw.ellipse(c, (225, 205, 190), (cx - 40, cy - 10, 80, 44), 2)
+    if steam:
+        now = pygame.time.get_ticks() / 1000
+        for k in range(3):
+            ph = (now * 0.8 + k * 0.33) % 1
+            sx = cx - 14 + k * 14 + math.sin(ph * 6 + k) * 4
+            sy = cy - 18 - ph * 34
+            pygame.draw.circle(c, (235, 225, 215), (int(sx), int(sy)), int(3 + ph * 3))
+
+
 def draw_cook(game, dt):
     draw_play(game, 0.0)
     ck = game.ck
@@ -799,9 +1211,23 @@ def draw_cook(game, dt):
     if game.keyhit(pygame.K_ESCAPE):
         _cancel_cook(game)
         return
+
+    ck["age"] = ck.get("age", 0.0) + dt
+    if ck.get("pop", 0.0) > 0:
+        ck["pop"] -= dt
+
+    # fade-in overlay
     ov = pygame.Surface((game.W, game.H), pygame.SRCALPHA)
-    ov.fill((60, 40, 40, 120))
+    ov.fill((60, 40, 40, int(120 * min(1.0, ck["age"] / 0.2))))
     game.canvas.blit(ov, (0, 0))
+
+    # slide-in: empty card drops down first, then the contents appear
+    if ck["age"] < 0.22:
+        k = ck["age"] / 0.22
+        off = -int((1 - (1 - (1 - k) ** 3)) * 70)
+        game.card((160, 90 + off, 640, 430), f"Cooking: {ck['c']['order']}")
+        return
+
     game.card((160, 90, 640, 430), f"Cooking: {ck['c']['order']}")
     game.text(rec["steps"], 18, game.BROWN, (game.W / 2, 150), center=True)
 
@@ -809,22 +1235,32 @@ def draw_cook(game, dt):
         rr = pygame.Rect(260 + i * 150, 178, 140, 38)
         done = i < ck["step"]
         game.rrect(rr, game.SAGE if done else game.WHITE, 12, game.PINK)
-        game.text(("v " if done else f"{i + 1}. ") + ing, 18, game.BROWN, rr.center, center=True, bold=True)
+        if done:
+            pygame.draw.circle(game.canvas, ING_COL.get(ing, (220, 220, 220)), (rr.x + 16, rr.centery), 7)
+            pygame.draw.circle(game.canvas, game.WHITE, (rr.x + 16, rr.centery), 7, 2)
+        game.text(("v " if done else f"{i + 1}. ") + ing, 18, game.BROWN, (rr.centerx + (8 if done else 0), rr.centery), center=True, bold=True)
+
+    _draw_bowl(game, ck, 230, 476, steam=(ck["phase"] != "ing"))
 
     if ck["phase"] == "ing":
         game.text("Pick the ingredients in order!", 22, game.DPINK, (game.W / 2, 245), center=True, bold=True)
         unlocked = get_unlocked_recipes(r.owned)
         ings = [i for i in ING_ORDER if any(i in RECIPES[n]["ing"] for n in unlocked)]
         for i, ing in enumerate(ings):
-            rr = pygame.Rect(205 + (i % 5) * 110, 275 + (i // 5) * 58, 100, 48)
+            rr = pygame.Rect(205 + (i % 5) * 110, 268 + (i // 5) * 66, 100, 62)
             stock = r.stock.get(ing, 0)
-            pressed = game.button(rr, ing, enabled=stock > 0, col=ING_COL[ing], size=16)
-            game.text(f"x{stock}", 12, game.RED if stock <= 2 else game.BROWN, (rr.right - 6, rr.y + 3), right=True)
+            hov = stock > 0 and rr.collidepoint(game.mouse)
+            dy = (3 if pygame.mouse.get_pressed()[0] else -2) if hov else 0
+            pressed = game.button(rr, "", enabled=stock > 0, col=ING_COL[ing])
+            _draw_ing_icon(game, ing, rr.centerx, rr.y + 22 + dy)
+            game.text(ing, 14, game.BROWN, (rr.centerx, rr.bottom - 13 + dy), center=True, bold=True)
+            game.text(f"x{stock}", 12, game.RED if stock <= 2 else game.BROWN, (rr.right - 6, rr.y + 3 + dy), right=True)
             if pressed:
                 if ing == rec["ing"][ck["step"]]:
                     ck["step"] += 1
                     r.stock[ing] -= 1
                     ck["used"].append(ing)
+                    ck["pop"] = 0.25
                     game.play("cook")
                     if ck["step"] >= len(rec["ing"]):
                         ck["phase"] = "time"
@@ -847,11 +1283,18 @@ def _draw_minigame(game, ck, rec, kind, dt):
     game.text(GAME_HELP[kind], 20, game.DPINK, (game.W / 2, 258), center=True, bold=True)
     bar = pygame.Rect(220, 310, 520, 40)
     game.rrect(bar, (225, 210, 195), 16)
+    for i in range(1, 10):
+        tx = bar.x + bar.w * i / 10
+        pygame.draw.line(c, (205, 190, 175), (tx, bar.bottom - 9), (tx, bar.bottom - 3), 2)
     keys = pygame.key.get_pressed()
 
     if kind in ("bar", "hold"):
         z0, zw = ck["zone"]
-        pygame.draw.rect(c, game.SAGE, (bar.x + z0 * bar.w, bar.y, zw * bar.w, bar.h), border_radius=10)
+        zr = pygame.Rect(int(bar.x + z0 * bar.w), bar.y, int(zw * bar.w), bar.h)
+        pygame.draw.rect(c, game.SAGE, zr, border_radius=10)
+        pygame.draw.rect(c, (190, 215, 175), zr.inflate(-10, -22), border_radius=6)
+        pygame.draw.rect(c, game.WHITE, zr, 2, border_radius=10)
+        game.text("sweet spot", 12, game.WHITE, (zr.centerx, zr.bottom + 10), center=True, bold=True)
         if kind == "bar":
             ck["m"] += ck["dir"] * rec.get("spd", 0.85) * dt
             if ck["m"] > 1:
@@ -877,8 +1320,12 @@ def _draw_minigame(game, ck, rec, kind, dt):
             if ck["started"] and (not holding or ck["m"] >= 1.0):
                 _finish_cook(game, z0 <= ck["m"] <= z0 + zw)
                 return
-        mx = bar.x + ck["m"] * bar.w
-        pygame.draw.rect(c, game.DPINK, (mx - 5, bar.y - 8, 10, bar.h + 16), border_radius=5)
+        mx = int(bar.x + ck["m"] * bar.w)
+        inside = z0 <= ck["m"] <= z0 + zw
+        mcol = game.SAGE if inside else game.DPINK
+        pygame.draw.rect(c, mcol, (mx - 5, bar.y - 8, 10, bar.h + 16), border_radius=5)
+        pygame.draw.rect(c, game.WHITE, (mx - 5, bar.y - 8, 10, bar.h + 16), 2, border_radius=5)
+        pygame.draw.polygon(c, mcol, [(mx - 9, bar.y - 20), (mx + 9, bar.y - 20), (mx, bar.y - 8)])
     else:
         limit = 6.0 if kind == "stir" else 5.0
         ck["t"] += dt
@@ -897,7 +1344,8 @@ def _draw_minigame(game, ck, rec, kind, dt):
             if game.button((380, 390, 200, 56), "Stir!"):
                 gain += 0.06
         ck["m"] = min(1.0, ck["m"] + gain)
-        pygame.draw.rect(c, game.SAGE, (bar.x, bar.y, ck["m"] * bar.w, bar.h), border_radius=12)
+        if ck["m"] > 0.02:
+            pygame.draw.rect(c, game.SAGE, (bar.x, bar.y, max(16, ck["m"] * bar.w), bar.h), border_radius=12)
         fr = max(0.0, 1 - ck["t"] / limit)
         pygame.draw.rect(c, (225, 210, 195), (bar.x, bar.y + 52, bar.w, 8), border_radius=4)
         pygame.draw.rect(c, game.DPINK if fr > 0.3 else game.RED, (bar.x, bar.y + 52, bar.w * fr, 8), border_radius=4)
@@ -907,6 +1355,8 @@ def _draw_minigame(game, ck, rec, kind, dt):
         if ck["t"] >= limit:
             _finish_cook(game, False)
             return
+
+    pygame.draw.rect(c, (200, 180, 165), bar, 3, border_radius=16)
 
     if r.sim_slots() and len(game.sim) < r.sim_slots():
         if game.button((600, 395, 170, 48), "Simmer (auto)", col=game.LAV, size=17):
@@ -927,13 +1377,13 @@ def draw_recipes(game, dt):
     game.recipe_page = min(getattr(game, "recipe_page", 0), pages - 1)
     pg = game.recipe_page
     for i, n in enumerate(names[pg * per:(pg + 1) * per]):
-        y = 110 + i * 70
+        y = 120 + i * 72
         rr = RECIPES[n]
-        game.rrect((180, y, 600, 62), game.WHITE, 14, (225, 210, 195))
-        game.draw_dish(n, 215, y + 31, 22)
-        game.text(f"{n}  ({rr['price']} coins)", 20, game.BROWN, (255, y + 6), bold=True)
-        game.text(" + ".join(rr["ing"]), 15, game.DPINK, (255, y + 31))
-        game.text(rr["steps"], 13, game.BROWN, (255, y + 46))
+        game.rrect((180, y, 600, 66), game.WHITE, 14, (225, 210, 195))
+        game.draw_dish(n, 215, y + 33, 22)
+        game.text(f"{n}  ({rr['price']} coins)", 20, game.BROWN, (255, y + 4), bold=True)
+        game.text(" + ".join(rr["ing"]), 15, game.DPINK, (255, y + 28))
+        game.text(rr["steps"], 14, game.BROWN, (255, y + 46))
         mini = {"bar": "timing", "hold": "hold & release", "stir": "stir", "mash": "whisk"}[rr["game"]]
         game.text(mini, 13, game.DPINK, (765, y + 8), right=True, bold=True)
     if pages > 1:

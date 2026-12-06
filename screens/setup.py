@@ -53,11 +53,12 @@ def draw_setup(game, dt):
 def draw_intro(game, dt):
     game.bg()
     game.card((130, 100, 700, 440))
+    name = game.restaurant.profile["name"]
     pages = [
-        f"Hi, {game.restaurant.profile['name']}! You have always dreamed of owning a restaurant.",
-        "After saving up, you found a small empty shop. It is not perfect yet:",
-        "a few tables, basic kitchen tools and a short menu.",
-        "But today is special... it is OPENING DAY!",
+        f"Hi, {name}! You've dreamed of owning a cafe for years.",
+        "Today, the sign is finally up: Little Whisk.",
+        "One stove, six tables, and a bell on the door.",
+        "Outside, a cat, a bear and a bunny peek in. It's Day One!",
     ]
     game.draw_avatar(game.W // 2, 220, game.restaurant.profile["avatar"], 2.2)
     n = min(len(pages), game.intro_page + 1)
