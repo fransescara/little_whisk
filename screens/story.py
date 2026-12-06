@@ -2,6 +2,7 @@
 import math
 import random
 import pygame
+import ui_borders
 
 # ---------------------------------------------------------------- script
 DAY_LINES = {
@@ -244,6 +245,8 @@ def draw_story(game, dt):
     _poly(game, (205, 170, 160), [(box.x + 6, box.y + 10), (box.right + 6, box.y + 4), (box.right - 8, box.bottom + 8), (box.x - 8, box.bottom + 6)])
     _poly(game, (255, 248, 232), [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)])
     pygame.draw.lines(game.canvas, (240, 140, 150), True, [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)], 3)
+
+    ui_borders.draw_corner_charms(game.canvas, [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)])
 
     # name tag
     tag = speaker or r.profile["name"]

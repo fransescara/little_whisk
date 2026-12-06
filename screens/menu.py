@@ -110,13 +110,13 @@ def draw_howto(game, dt):
     pages = [
         [
             "WASD / Arrow Keys - walk around the cafe",
-            "E - interact (take order, cook at stove, serve)",
+            "E - interact (take order, cook at stove/toaster/blender, serve)",
             "T - toss the dish you are carrying",
             "Click - choose ingredients and buttons",
             "R - recipe book     ESC - pause",
             "",
             "1. Walk to a customer with a ! bubble and press E to take the order.",
-            "2. Go to the stove (top left) and press E to cook it.",
+            "2. Go to the station with the ! bubble (stove, toaster or blender) and press E.",
             "3. Pick the ingredients in order, then beat the cooking mini-game.",
             "4. Carry the dish to the matching customer and press E to serve.",
             "5. Close the day, then spend coins on upgrades!",
@@ -306,7 +306,7 @@ def draw_credits(game, dt):
     t = game.credits_t
 
     panel = pygame.Rect(60, 25, 840, 545)
-    game.rrect(panel, game.CREAM, 28, game.PINK, shadow=True)
+    game.panel(panel, game.CREAM, 28, game.PINK, art=False)
     clip = pygame.Rect(70, 35, 820, 525)
 
     # layout: find each row's height and the position of the final block
@@ -367,6 +367,8 @@ def draw_credits(game, dt):
         _flower(game, fx, fy, 11, game.PINK)
         _flower(game, fx + (14 if fx < 480 else -14), fy + (10 if fy < 300 else -10), 6, game.LAV)
 
+    # the credits already have vines in the corners, so only the top/bottom/side treats go here
+    game.panel_art(panel, 28, skip=("tl", "tr", "bl", "br", "left", "right"))
     game.text("Hold SPACE to speed up", 15, game.BROWN, (70, 590))
     if game.button((790, 582, 140, 44), "Back", size=20) or game.keyhit(pygame.K_ESCAPE):
         game.state = "menu"

@@ -3,7 +3,9 @@ import random
 import pygame
 import achievements
 from customers import create_customer, REGULARS
-from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, DESC, draw_dish_art, get_unlocked_recipes
+from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, DESC, STATION, draw_dish_art, get_unlocked_recipes
+import kitchen
+from .shop import _draw_pantry
 from .story import begin_story, _wrap
 
 EVENTS = {
@@ -183,17 +185,17 @@ def _build_bg(game):
     for sx in (0, W - 8):
         pygame.draw.rect(s, _shade(wood, -32), (sx, 146, 8, bot - 146))
     # --- kusina: checkered tiles na may rounded corners
-    pygame.draw.rect(s, _shade(wood, -30), (22, 156, 200, 200), border_radius=14)
-    kt = pygame.Surface((200, 200), pygame.SRCALPHA)
-    t1, t2 = game.TILE, _shade(game.TILE, 12)
-    for ty in range(5):
-        for tx in range(5):
+    pygame.draw.rect(s, _shade(wood, -30), (22, 156, 292, 268), border_radius=14)
+    kt = pygame.Surface((292, 268), pygame.SRCALPHA)
+    t1, t2 = (255, 246, 236), (250, 226, 224)
+    for ty in range(7):
+        for tx in range(8):
             pygame.draw.rect(kt, t1 if (tx + ty) % 2 == 0 else t2, (tx * 40, ty * 40, 40, 40))
-    mask = pygame.Surface((200, 200), pygame.SRCALPHA)
-    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, 200, 200), border_radius=14)
+    mask = pygame.Surface((292, 268), pygame.SRCALPHA)
+    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, 292, 268), border_radius=14)
     kt.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
     s.blit(kt, (20, 150))
-    pygame.draw.rect(s, _shade(game.TILE, -40), (20, 150, 200, 200), 3, border_radius=14)
+    pygame.draw.rect(s, (232, 196, 186), (20, 150, 292, 268), 3, border_radius=14)
 
     # --- welcome runner mula sa pinto
     dx = int(game.DOOR[0])
@@ -448,7 +450,7 @@ def _take_order(game, c, by_helper=False):
     if by_helper:
         _add_float(game, "Order taken!", c["pos"][0], c["pos"][1] - 60, game.SAGE)
     else:
-        game.toast(f"Order: {c['order']}! Take it to the stove.")
+        game.toast(f"Order: {c['order']}! Use the {STATION[c['order']]}.")
 
 
 # ---------------------------------------------------------------- update
@@ -457,7 +459,7 @@ def _update_helper(game, dt):
     if not h:
         return
     cands = [c for c in game.customers if c["state"] == "wait" and c["think"] <= 0]
-    home = (300.0, 190.0)
+    home = (292.0, 318.0)
     tgt = home
     target_c = None
     if cands:
@@ -484,7 +486,7 @@ def _update_sim(game, dt):
             if s["t"] <= 0:
                 s["t"] = 0
                 game.play("bell")
-                game.toast(f"{s['recipe']} is ready at the stove!")
+                game.toast(f"{s['recipe']} is ready on the counter!")
         else:
             s["burn"] -= dt
             if s["burn"] <= 0 and not s["burnt"]:
@@ -505,7 +507,11 @@ def _update_play(game, dt):
         p[0] += dx / n * 230 * dt
         p[1] += dy / n * 230 * dt
     p[0] = max(30, min(930, p[0]))
-    p[1] = max(170, min(535, p[1]))
+    p[1] = max(270, min(535, p[1]))
+    if p[0] < 332 and 408 < p[1] < 488:  # the serving counter is solid
+        opts = [(p[1] - 408, 1, 408), (488 - p[1], 1, 488), (332 - p[0], 0, 332)]
+        _, axis, val = min(opts)
+        p[axis] = val
 
     if game.banner[1] > 0:
         game.banner = (game.banner[0], game.banner[1] - dt)
@@ -591,32 +597,55 @@ def _collect(game, s):
     game.toast(f"Picked up the {s['recipe']}! Serve it!")
 
 
+def _interact_counter(game):
+    """E at the serving counter: pick up what finished simmering."""
+    ready = [q for q in game.sim if q["t"] <= 0]
+    if ready:
+        if len(game.held) < game.restaurant.max_hold():
+            _collect(game, ready[0])
+        else:
+            game.toast("Hands full! Serve a dish first.")
+    elif game.sim:
+        game.toast("Still cooking... it will show up here when ready!")
+    else:
+        game.toast("Nothing on the counter yet.")
+
+
+def _interact_station(game, st):
+    """E at the stove / toaster / blender."""
+    r = game.restaurant
+    hold_max = r.max_hold()
+    pend_all = [c for c in game.customers if c["state"] == "ordered" and not c["cooked"]]
+    pend = [c for c in pend_all if STATION[c["order"]] == st]
+    if not pend:
+        if pend_all:
+            o = pend_all[0]["order"]
+            game.toast(f"{o} is made at the {STATION[o]}!")
+        elif any(q["t"] <= 0 for q in game.sim):
+            game.toast("A dish is ready - pick it up at the counter!")
+        elif game.sim:
+            game.toast("Still cooking... take another order meanwhile!")
+        elif game.held:
+            game.toast("Carry your dish to the customer. (T tosses it)")
+        else:
+            game.toast("No orders to cook yet - take an order first!")
+        return
+    if len(game.held) >= hold_max:
+        game.toast("Hands full! Serve a dish first.")
+        return
+    ch = next((c for c in pend if c["id"] == game.selected), pend[0])
+    _start_cook(game, ch)
+
+
 def _interact(game):
     p = game.player
     r = game.restaurant
-    if math.hypot(p[0] - game.STOVE[0], p[1] - game.STOVE[1]) < 115:
-        hold_max = r.max_hold()
-        ready = [s for s in game.sim if s["t"] <= 0]
-        if ready:
-            if len(game.held) < hold_max:
-                _collect(game, ready[0])
-            else:
-                game.toast("Hands full! Serve a dish first.")
-            return
-        pend = [c for c in game.customers if c["state"] == "ordered" and not c["cooked"]]
-        if not pend:
-            if game.sim:
-                game.toast("Still simmering... take another order meanwhile!")
-            elif game.held:
-                game.toast("Carry your dish to the customer. (T tosses it)")
-            else:
-                game.toast("No orders to cook yet - take an order first!")
-            return
-        if len(game.held) >= hold_max:
-            game.toast("Hands full! Serve a dish first.")
-            return
-        ch = next((c for c in pend if c["id"] == game.selected), pend[0])
-        _start_cook(game, ch)
+    if kitchen.near_counter(p):
+        _interact_counter(game)
+        return
+    st = kitchen.station_at(p)
+    if st:
+        _interact_station(game, st)
         return
 
     best, bd = None, 100
@@ -738,7 +767,7 @@ def _start_cook(game, c):
     rec = RECIPES[c["order"]]
     for ing in rec["ing"]:
         if r.stock.get(ing, 0) <= 0:
-            game.toast(f"Out of {ing}! Restock in the shop next time.", 3)
+            game.toast(f"Out of {ing}! Press Shop (B) to restock.", 3)
             game.play("bad")
             return
     kind = rec["game"]
@@ -805,7 +834,8 @@ def _hint(game):
     if game.held:
         return "Carry the dish to the matching customer and press E to serve!"
     if any(q["state"] == "ordered" and not q["cooked"] for q in cs):
-        return "Go to the stove (top left) and press E to cook the order."
+        o = next(q for q in cs if q["state"] == "ordered" and not q["cooked"])["order"]
+        return f"Go to the {STATION[o]} (see the ! bubble) and press E to cook the order."
     if any(q["state"] == "wait" for q in cs):
         return "Walk up to the customer with the ! bubble and press E to take their order."
     return "Welcome! Your first customer is on the way..."
@@ -820,18 +850,21 @@ def _bottom_bar(game):
     if game.button((155, 580, 110, 50), "Pause", col=game.LAV, size=18):
         game.confirm = False
         game.state = "pause"
+    low = any(game.restaurant.stock.get(i, 0) <= 2 for i in ING_ORDER)
+    if game.button((275, 580, 110, 50), "Shop (B)", col=game.SAGE if low else game.BUTTER, size=16):
+        game.state = "pantry"
     h = _hint(game)
     if h:
-        game.text(h, 17, game.BROWN, (285, 596))
+        game.text(h, 15, game.BROWN, (400, 598))
     else:
         # key chips: [E] interact  [T] toss dish  [R] recipes  [Esc] pause
-        kx = 285
+        kx = 400
         for key, label in (("E", "interact"), ("T", "toss dish"), ("R", "recipes"), ("Esc", "pause")):
             w = 38 if len(key) > 1 else 26
             game.rrect((kx, 583, w, 26), game.WHITE, 7, (200, 180, 165), shadow=True)
             game.text(key, 14, game.DPINK, (kx + w // 2, 596), center=True, bold=True)
             game.text(label, 15, game.BROWN, (kx + w + 7, 587))
-            kx += w + 92
+            kx += w + 82
     mx = game.restaurant.max_hold()
     if mx > 1:
         game.text(f"Carrying {len(game.held)}/{mx}", 16, game.DPINK, (game.W - 20, 596), right=True, bold=True)
@@ -862,36 +895,10 @@ def _soft_shadow(game, y, h=10):
 def _draw_stove_area(game):
     c = game.canvas
     r = game.restaurant
-    game.rrect((45, 170, 140, 70), (120, 120, 130), 12, game.WHITE)
-    for cx in (80, 150):
-        pygame.draw.circle(c, (70, 70, 80), (cx, 205), 20)
-        pygame.draw.circle(c, (255, 130, 90), (cx, 205), 8)
-    game.text("STOVE (E)", 16, game.WHITE, (115, 255), center=True, bold=True)
-
-    # fridge: two doors, handles, magnet
-    fr_col = (160, 185, 200)
-    game.rrect((45, 272, 62, 72), (232, 243, 248), 10, fr_col)
-    pygame.draw.line(c, fr_col, (48, 300), (103, 300), 2)
-    pygame.draw.rect(c, fr_col, (94, 280, 4, 14), border_radius=2)
-    pygame.draw.rect(c, fr_col, (94, 307, 4, 22), border_radius=2)
-    _heart(c, 62, 286, 4, game.DPINK)
-    game.text("fridge", 11, (130, 160, 180), (70, 322), center=True, bold=True)
-
-    for i in range(r.sim_slots()):
-        sx = 118 + i * 50
-        game.rrect((sx, 283, 44, 58), (245, 240, 235), 10, (200, 190, 180))
-        if i < len(game.sim):
-            s = game.sim[i]
-            game.draw_dish(s["recipe"], sx + 22, 305, 14)
-            if s["t"] > 0:
-                fr = 1 - s["t"] / s["total"]
-                pygame.draw.rect(c, (225, 210, 195), (sx + 5, 328, 34, 6), border_radius=3)
-                pygame.draw.rect(c, game.SAGE, (sx + 5, 328, 34 * fr, 6), border_radius=3)
-            else:
-                col = game.RED if s["burn"] < 3 else game.DPINK
-                game.text("READY!" if not s["burnt"] else "BURNT", 11, col, (sx + 22, 330), center=True, bold=True)
-        else:
-            game.text("free", 12, (190, 180, 170), (sx + 22, 312), center=True)
+    pending = {STATION[q["order"]] for q in game.customers if q["state"] == "ordered" and not q["cooked"]}
+    ready = {STATION[s["recipe"]] for s in game.sim if s["t"] <= 0}
+    kitchen.draw(game, pending, set())
+    kitchen.draw_slots(game)
 
 
 def draw_play(game, dt=0.0):
@@ -907,6 +914,8 @@ def draw_play(game, dt=0.0):
         if game.keyhit(pygame.K_r):
             game.recipes_back = "play"
             game.state = "recipes"
+        if game.keyhit(pygame.K_b):
+            game.state = "pantry"
         if game.state != "play":
             return
         _update_play(game, dt)
@@ -919,9 +928,6 @@ def draw_play(game, dt=0.0):
     _draw_stove_area(game)
     _draw_motes(game)
 
-    if "rug" in r.owned:
-        pygame.draw.ellipse(c, game.LAV, (400, 310, 160, 80))
-        pygame.draw.ellipse(c, game.WHITE, (400, 310, 160, 80), 3)
     if "plant" in r.owned:
         pygame.draw.rect(c, (200, 120, 90), (895, 175, 30, 25))
         pygame.draw.circle(c, game.SAGE, (910, 165), 20)
@@ -956,19 +962,7 @@ def draw_play(game, dt=0.0):
     busy = {cu["table"]: cu["state"] for cu in game.customers if cu["state"] in ("wait", "ordered", "eating")}
     for i in range(game.ntables):
         x, y = game.TABLES[i]
-        col = game.LAV if i == 5 else game.PINK
-        light = (225, 215, 240) if i == 5 else (255, 205, 210)
-        # shadow
-        pygame.draw.ellipse(c, (200, 160, 115), (x - 54, y - 18, 108, 66))
-        # table top (cloth) + hem
-        pygame.draw.ellipse(c, light, (x - 50, y - 30, 100, 62))
-        pygame.draw.ellipse(c, col, (x - 50, y - 32, 100, 60))
-        pygame.draw.ellipse(c, light, (x - 36, y - 24, 72, 42), 2)
-        pygame.draw.ellipse(c, game.WHITE, (x - 50, y - 32, 100, 60), 3)
-        # tiny flower centerpiece when the table is empty
-        if i not in busy:
-            pygame.draw.circle(c, game.BUTTER, (x, y - 8), 5)
-            pygame.draw.circle(c, game.WHITE, (x, y - 8), 5, 1)
+        kitchen.draw_table(game, x, y, i == 5, i not in busy)
         # highlight when occupied
         if busy.get(i) == "wait":
             pygame.draw.ellipse(c, game.BUTTER, (x - 54, y - 36, 108, 68), 3)
@@ -1237,18 +1231,19 @@ def draw_cook(game, dt):
     ov.fill((60, 40, 40, int(120 * min(1.0, ck["age"] / 0.2))))
     game.canvas.blit(ov, (0, 0))
 
+    CARD = (50, 22, 860, 540)
     # slide-in: empty card drops down first, then the contents appear
     if ck["age"] < 0.22:
         k = ck["age"] / 0.22
         off = -int((1 - (1 - (1 - k) ** 3)) * 70)
-        game.card((160, 90 + off, 640, 430), f"Cooking: {ck['c']['order']}")
+        game.card((CARD[0], CARD[1] + off, CARD[2], CARD[3]), f"Cooking: {ck['c']['order']}")
         return
 
-    game.card((160, 90, 640, 430), f"Cooking: {ck['c']['order']}")
-    game.text(rec["steps"], 18, game.BROWN, (game.W / 2, 150), center=True)
+    game.card(CARD, f"Cooking: {ck['c']['order']}")
+    game.text(rec["steps"], 18, game.BROWN, (game.W / 2, 96), center=True)
 
     for i, ing in enumerate(rec["ing"]):
-        rr = pygame.Rect(260 + i * 150, 178, 140, 38)
+        rr = pygame.Rect(game.W // 2 - 225 + i * 150, 116, 140, 38)
         done = i < ck["step"]
         game.rrect(rr, game.SAGE if done else game.WHITE, 12, game.PINK)
         if done:
@@ -1256,14 +1251,18 @@ def draw_cook(game, dt):
             pygame.draw.circle(game.canvas, game.WHITE, (rr.x + 16, rr.centery), 7, 2)
         game.text(("v " if done else f"{i + 1}. ") + ing, 18, game.BROWN, (rr.centerx + (8 if done else 0), rr.centery), center=True, bold=True)
 
-    _draw_bowl(game, ck, 230, 476, steam=(ck["phase"] != "ing"))
+    # big preview of the dish being made (left side)
+    kitchen.draw_vessel(
+        game, STATION[ck["c"]["order"]], VCX, VCY, ck["used"], ING_COL,
+        lambda ing: _big_icon(game, ing), pop=ck.get("pop", 0.0), steam=(ck["phase"] != "ing"),
+    )
 
     if ck["phase"] == "ing":
-        game.text("Pick the ingredients in order!", 22, game.DPINK, (game.W / 2, 245), center=True, bold=True)
+        game.text("Pick the ingredients in order!", 22, game.DPINK, (PCX, 176), center=True, bold=True)
         unlocked = get_unlocked_recipes(r.owned)
         ings = [i for i in ING_ORDER if any(i in RECIPES[n]["ing"] for n in unlocked)]
         for i, ing in enumerate(ings):
-            rr = pygame.Rect(205 + (i % 5) * 110, 268 + (i // 5) * 66, 100, 62)
+            rr = pygame.Rect(PX + (i % 3) * 130, 202 + (i // 3) * 68, 120, 62)
             stock = r.stock.get(ing, 0)
             hov = stock > 0 and rr.collidepoint(game.mouse)
             dy = (3 if pygame.mouse.get_pressed()[0] else -2) if hov else 0
@@ -1285,19 +1284,43 @@ def draw_cook(game, dt):
                     game.toast("Oops, wrong ingredient!", 1.2)
                     game.play("bad")
         if ck["mist"]:
-            game.text(f"Mistakes: {ck['mist']}", 18, game.RED, (560, 478))
+            game.text(f"Mistakes: {ck['mist']}", 18, game.RED, (VCX + 90, 520))
     else:
         _draw_minigame(game, ck, rec, kind, dt)
 
-    if game.button((330, 465, 120, 40), "Cancel", col=game.BUTTER, size=16):
+    if game.button((VCX - 65, 510, 130, 40), "Cancel", col=game.BUTTER, size=16):
         _cancel_cook(game)
+
+
+# cooking screen layout: big preview on the left, controls on the right
+VCX, VCY = 270, 340          # centre of the big preview
+PX, PW = 495, 380            # right panel left edge / width
+PCX = PX + PW // 2
+
+_ICON_CACHE = {}
+
+
+def _big_icon(game, ing, scale=1.75):
+    """Ingredient icon scaled up for the big preview (cached)."""
+    if ing not in _ICON_CACHE:
+        tmp = pygame.Surface((48, 48), pygame.SRCALPHA)
+        old = game.canvas
+        game.canvas = tmp
+        try:
+            _draw_ing_icon(game, ing, 24, 26)
+        finally:
+            game.canvas = old
+        _ICON_CACHE[ing] = pygame.transform.smoothscale(tmp, (int(48 * scale), int(48 * scale)))
+    return _ICON_CACHE[ing]
 
 
 def _draw_minigame(game, ck, rec, kind, dt):
     r = game.restaurant
     c = game.canvas
-    game.text(GAME_HELP[kind], 20, game.DPINK, (game.W / 2, 258), center=True, bold=True)
-    bar = pygame.Rect(220, 310, 520, 40)
+    hf = game.f(19, True)
+    for li, line in enumerate(_wrap(hf, GAME_HELP[kind], PW)):
+        game.text(line, 19, game.DPINK, (PCX, 190 + li * 26), center=True, bold=True)
+    bar = pygame.Rect(PX, 300, PW, 40)
     game.rrect(bar, (225, 210, 195), 16)
     for i in range(1, 10):
         tx = bar.x + bar.w * i / 10
@@ -1317,11 +1340,11 @@ def _draw_minigame(game, ck, rec, kind, dt):
                 ck["m"], ck["dir"] = 1, -1
             if ck["m"] < 0:
                 ck["m"], ck["dir"] = 0, 1
-            if game.button((380, 390, 200, 56), "Stop!") or game.keyhit(pygame.K_SPACE):
+            if game.button((PCX - 100, 390, 200, 56), "Stop!") or game.keyhit(pygame.K_SPACE):
                 _finish_cook(game, z0 <= ck["m"] <= z0 + zw)
                 return
         else:
-            hb = pygame.Rect(380, 390, 200, 56)
+            hb = pygame.Rect(PCX - 100, 390, 200, 56)
             holding = bool(keys[pygame.K_SPACE]) or (
                 pygame.mouse.get_pressed()[0] and hb.collidepoint(game.mouse)
             )
@@ -1348,7 +1371,7 @@ def _draw_minigame(game, ck, rec, kind, dt):
         ck["m"] = max(0.0, ck["m"] - (0.22 if kind == "stir" else 0.28) * dt)
         gain = 0.0
         if kind == "mash":
-            if game.button((380, 390, 200, 56), "Whisk!") or game.keyhit(pygame.K_SPACE):
+            if game.button((PCX - 100, 390, 200, 56), "Whisk!") or game.keyhit(pygame.K_SPACE):
                 gain = 0.075
         else:
             left = game.keyhit(pygame.K_LEFT, pygame.K_a)
@@ -1357,7 +1380,7 @@ def _draw_minigame(game, ck, rec, kind, dt):
                 if hit and ck["last"] != side:
                     gain += 0.1
                     ck["last"] = side
-            if game.button((380, 390, 200, 56), "Stir!"):
+            if game.button((PCX - 100, 390, 200, 56), "Stir!"):
                 gain += 0.06
         ck["m"] = min(1.0, ck["m"] + gain)
         if ck["m"] > 0.02:
@@ -1375,10 +1398,10 @@ def _draw_minigame(game, ck, rec, kind, dt):
     pygame.draw.rect(c, (200, 180, 165), bar, 3, border_radius=16)
 
     if r.sim_slots() and len(game.sim) < r.sim_slots():
-        if game.button((600, 395, 170, 48), "Simmer (auto)", col=game.LAV, size=17):
+        if game.button((PCX - 85, 456, 170, 44), "Simmer (auto)", col=game.LAV, size=17):
             _start_simmer(game)
     elif r.sim_slots():
-        game.text("Burners full", 14, game.BROWN, (685, 410), center=True)
+        game.text("Burners full", 14, game.BROWN, (PCX, 470), center=True)
 
 
 def _draw_unlock_pop(game):
@@ -1393,7 +1416,7 @@ def _draw_unlock_pop(game):
     y = 150 - (1 - ease) * 70
     rect = pygame.Rect(0, 0, 400, 68)
     rect.midtop = (game.W / 2, y)
-    game.rrect(rect, game.WHITE, 20, game.PINK, shadow=True)
+    game.panel(rect, game.WHITE, 20, game.PINK, style="mini")
     game.draw_dish(name, rect.x + 38, rect.centery, 22)
     game.text("New recipe unlocked!", 14, game.DPINK, (rect.x + 74, rect.y + 8), bold=True)
     game.text(name, 24, game.BROWN, (rect.x + 74, rect.y + 24), bold=True)
@@ -1460,7 +1483,8 @@ def draw_recipes(game, dt):
     game.recipe_page = pg
 
     # ---- book cover + two pages
-    game.rrect((50, 36, 860, 570), game.PINK, 30, game.WHITE, shadow=True)
+    BOOK = (50, 36, 860, 570)
+    game.panel(BOOK, game.PINK, 30, game.WHITE, art=False)
     left = pygame.Rect(72, 66, 404, 516)
     right = pygame.Rect(484, 66, 404, 516)
     game.rrect(left, game.CREAM, 20, (214, 106, 122))
@@ -1547,6 +1571,9 @@ def draw_recipes(game, dt):
         known = n in get_unlocked_recipes(r.owned)
         if not known:
             game.text("You haven't learned it yet - check the shop.", 14, game.DPINK, (cx, 470), center=True, bold=True)
+
+    # bakery art on top of the pages (top-right is left free for the close button)
+    game.panel_art(BOOK, 30, skip=("tr",))
 
     # close
     if game.button((right.right - 6, 30, 40, 40), "X", size=20, col=game.RED) or game.keyhit(pygame.K_ESCAPE, pygame.K_r):
@@ -1660,3 +1687,18 @@ def draw_summary(game, dt):
     if game.button((20, 580, 170, 44), "Achievements", col=game.LAV, size=16):
         game.ach_back = "summary"
         game.state = "achievements"
+
+
+def draw_pantry_midday(game, dt):
+    """Quick restock from the bottom-bar Shop button. The cafe is paused while open."""
+    draw_play(game, 0.0)
+    ov = pygame.Surface((game.W, game.H), pygame.SRCALPHA)
+    ov.fill((60, 40, 40, 120))
+    game.canvas.blit(ov, (0, 0))
+    r = game.restaurant
+    game.card((70, 25, 820, 600), "Pantry")
+    game.text(f"Coins: {r.coins}", 24, game.BROWN, (110, 72), bold=True)
+    game.text("The cafe is paused while you shop.", 16, game.BROWN, (850, 78), right=True)
+    _draw_pantry(game)
+    if game.button((330, 548, 300, 54), "Back to the cafe") or game.keyhit(pygame.K_ESCAPE, pygame.K_b):
+        game.state = "play"

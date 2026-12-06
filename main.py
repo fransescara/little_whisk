@@ -12,6 +12,7 @@ import pygame
 from recipes import RECIPES, draw_dish_art
 from characters import draw_avatar_art, draw_customer_art
 from restaurant_data import RestaurantData
+import ui_borders
 from screens import (
     draw_loading,
     draw_menu,
@@ -27,6 +28,7 @@ from screens import (
     draw_recipes,
     draw_pause,
     draw_summary,
+    draw_pantry_midday,
     draw_shop,
     draw_story,
 )
@@ -50,7 +52,7 @@ AVATARS = [
     ((45, 45, 60), LAV),
     ((205, 95, 60), BUTTER),
 ]
-TABLES = [(380, 250), (580, 250), (380, 420), (580, 420), (770, 335), (210, 455)]
+TABLES = [(560, 250), (710, 250), (860, 250), (560, 440), (710, 440), (860, 440)]
 STOVE = (115, 205)
 DOOR = (480, 548)
 RES = [(960, 640), (1200, 800), (800, 533)]
@@ -168,6 +170,7 @@ class Game:
             "pause": draw_pause,
             "summary": draw_summary,
             "shop": draw_shop,
+            "pantry": draw_pantry_midday,
             "story": draw_story,
         }
 
@@ -374,8 +377,21 @@ class Game:
         pygame.draw.circle(self.canvas, BUTTER, (rect.x + 22, rect.centery), 3)
         self.text(self.toast_msg, 22, BROWN, (rect.centerx + 10, rect.centery), center=True, bold=True)
 
+    def panel(self, rect, col=CREAM, r=22, border=PINK, style="full", skip=(), art=True):
+        """A pop-up window with the bakery border (scalloped cream edge, stitches
+        and strawberry / cream / baking-tool art).  art=False skips the sprites so
+        the caller can add them later with game.panel_art() once the page is drawn."""
+        rect = pygame.Rect(rect)
+        ui_borders.draw_under(self.canvas, rect, r, style)
+        self.rrect(rect, col, r, border)
+        if art:
+            ui_borders.draw_over(self.canvas, rect, r, style, skip)
+
+    def panel_art(self, rect, r=22, style="full", skip=()):
+        ui_borders.draw_over(self.canvas, pygame.Rect(rect), r, style, skip)
+
     def card(self, rect, title=None):
-        self.rrect(rect, CREAM, 22, PINK, shadow=True)
+        self.panel(rect, CREAM, 22, PINK)
         if title:
             self.text(title, 34, DPINK, (rect[0] + rect[2] / 2, rect[1] + 38), center=True, bold=True)
 

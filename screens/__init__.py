@@ -14,6 +14,7 @@ from .play import (
     draw_recipes,
     draw_pause,
     draw_summary,
+    draw_pantry_midday,
 )
 from .shop import draw_shop
 from .story import draw_story
@@ -33,6 +34,7 @@ __all__ = [
     "draw_recipes",
     "draw_pause",
     "draw_summary",
+    "draw_pantry_midday",
     "draw_shop",
     "draw_story",
 ]

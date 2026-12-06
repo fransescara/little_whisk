@@ -77,6 +77,19 @@ DESC = {
     "Pasta": "Tender noodles tossed in a slow-simmered tomato sauce. A hearty favorite.",
 }
 
+# which kitchen station cooks each dish
+STATION = {
+    "Pancakes": "stove",
+    "Strawberry Toast": "toaster",
+    "Lemonade": "blender",
+    "Waffles": "toaster",
+    "Cupcake": "stove",
+    "Hot Chocolate": "stove",
+    "Fruit Parfait": "blender",
+    "Pasta": "stove",
+}
+STATION_NAME = {"stove": "stove", "toaster": "toaster", "blender": "blender"}
+
 START_RECIPES = ["Pancakes", "Strawberry Toast", "Lemonade"]
 OPTIONAL_RECIPES = ["Waffles", "Cupcake", "Hot Chocolate", "Fruit Parfait", "Pasta"]
 ING_ORDER = [
