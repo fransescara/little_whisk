@@ -10,7 +10,8 @@ from array import array
 import pygame
 
 from recipes import RECIPES, draw_dish_art
-from characters import draw_avatar_art, draw_customer_art
+from animals import draw_animal
+from avatars import draw_player
 from restaurant_data import RestaurantData
 import ui_borders
 import transitions
@@ -402,8 +403,7 @@ class Game:
 
     # ---------- drawing helpers ----------
     def draw_avatar(self, x, y, idx, s=1.0):
-        hair, outfit = AVATARS[idx % len(AVATARS)]
-        draw_avatar_art(self.canvas, x, y, hair, outfit, idx % len(AVATARS), s)
+        draw_player(self.canvas, x, y, idx, s)
 
     def draw_dish(self, name, x, y, r=16):
         col = RECIPES[name]["col"]
@@ -428,7 +428,7 @@ class Game:
         # little hop right after sitting down
         age = (now - cu.get("arr", -10000)) / 1000.0
         hop = abs(math.sin(age * math.pi * 3)) * 12 * (1 - age / 0.6) if age < 0.6 else 0
-        draw_customer_art(c, cu, x, y - bob - hop)
+        draw_animal(c, cu, x, y - bob - hop)
         if cu["state"] in ("wait", "ordered"):
             frac = max(0, cu["pat"]) / cu["maxpat"]
             pygame.draw.rect(c, (225, 210, 195), (x - 22, y - 62, 44, 7), border_radius=4)

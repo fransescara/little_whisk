@@ -1,11 +1,12 @@
 import math
 import random
 import pygame
+import decor
 import achievements
 from customers import create_customer, REGULARS
 from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, DESC, STATION, draw_dish_art, get_unlocked_recipes
 import kitchen
-from .shop import _draw_pantry
+from .shop import _draw_pantry, draw_shop
 from .story import begin_story, _wrap
 
 EVENTS = {
@@ -928,28 +929,7 @@ def draw_play(game, dt=0.0):
     _draw_stove_area(game)
     _draw_motes(game)
 
-    if "plant" in r.owned:
-        pygame.draw.rect(c, (200, 120, 90), (895, 175, 30, 25))
-        pygame.draw.circle(c, game.SAGE, (910, 165), 20)
-    if "lamp" in r.owned:
-        pygame.draw.rect(c, game.BROWN, (345, 180, 6, 40))
-        pygame.draw.polygon(c, game.BUTTER, [(335, 180), (361, 180), (350, 155), (346, 155)])
-    if "art" in r.owned:
-        for ax, col in ((600, game.PINK), (660, game.SAGE), (720, game.LAV)):
-            pygame.draw.rect(c, game.BROWN, (ax, 82, 44, 38), 3, border_radius=4)
-            pygame.draw.circle(c, col, (ax + 22, 101), 9)
-    if "lights" in r.owned:
-        pts = [(x, 146 + int(7 * math.sin(x / 28))) for x in range(300, 590, 20)]
-        pygame.draw.lines(c, game.BROWN, False, pts, 2)
-        for i, (x, y) in enumerate(pts):
-            col = (game.BUTTER, game.PINK, game.SAGE, game.LAV)[i % 4]
-            pygame.draw.circle(c, col, (x, y + 6), 5)
-    if "statue" in r.owned:
-        pygame.draw.ellipse(c, (245, 220, 120), (835, 100, 42, 36))
-        pygame.draw.polygon(c, (245, 220, 120), [(840, 108), (846, 90), (852, 108)])
-        pygame.draw.polygon(c, (245, 220, 120), [(860, 108), (866, 90), (872, 108)])
-        pygame.draw.circle(c, game.BROWN, (850, 116), 2)
-        pygame.draw.circle(c, game.BROWN, (862, 116), 2)
+    decor.draw_world(c, r.owned, pygame.time.get_ticks() / 1000)
 
     # door mat
     mat = pygame.Rect(game.DOOR[0] - 40, 546, 80, 24)
@@ -1028,8 +1008,8 @@ def draw_play(game, dt=0.0):
     n = len(game.held)
     for i, d in enumerate(game.held):
         ox = (i - (n - 1) / 2) * 38
-        game.draw_dish(d["recipe"], int(p[0] + ox), int(p[1]) - 58, 17)
-        game.text("*" * d["q"], 18, game.DPINK, (p[0] + ox, p[1] - 80), center=True, bold=True)
+        game.draw_dish(d["recipe"], int(p[0] + ox), int(p[1]) - 68, 17)
+        game.text("*" * d["q"], 18, game.DPINK, (p[0] + ox, p[1] - 90), center=True, bold=True)
 
     if game.event == "rain":
         _draw_rain(game)
@@ -1650,7 +1630,7 @@ def draw_summary(game, dt):
     s = game.summary
     r = game.restaurant
     game.card((200, 30, 560, 590), f"Day {s['day']} Summary")
-    game.draw_avatar(game.W // 2, 125, r.profile["avatar"], 1.0)
+    game.draw_avatar(game.W // 2, 138, r.profile["avatar"], 0.95)
     goal_val = ("Done! +%d" % s["reward"]) if s["goal_ok"] else "Missed"
     rows = [
         ("Coins earned", s["earned"]),
@@ -1690,15 +1670,10 @@ def draw_summary(game, dt):
 
 
 def draw_pantry_midday(game, dt):
-    """Quick restock from the bottom-bar Shop button. The cafe is paused while open."""
+    """The full Upgrade Shop (same one as after a day), opened from the bottom-bar Shop
+    button or B. The cafe is paused while it is open."""
     draw_play(game, 0.0)
     ov = pygame.Surface((game.W, game.H), pygame.SRCALPHA)
     ov.fill((60, 40, 40, 120))
     game.canvas.blit(ov, (0, 0))
-    r = game.restaurant
-    game.card((70, 25, 820, 600), "Pantry")
-    game.text(f"Coins: {r.coins}", 24, game.BROWN, (110, 72), bold=True)
-    game.text("The cafe is paused while you shop.", 16, game.BROWN, (850, 78), right=True)
-    _draw_pantry(game)
-    if game.button((330, 548, 300, 54), "Back to the cafe") or game.keyhit(pygame.K_ESCAPE, pygame.K_b):
-        game.state = "play"
+    draw_shop(game, dt, midday=True)

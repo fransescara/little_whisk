@@ -1,4 +1,5 @@
 import pygame
+from avatars import GENDER_LOOKS
 
 
 def draw_setup(game, dt):
@@ -22,19 +23,37 @@ def draw_setup(game, dt):
         if game.button(r, g, col=game.SAGE if game.setup_gender == i else (235, 225, 215), size=16):
             game.setup_gender = i
 
+    # each gender gets looks that fit it; "Prefer not to say" can browse all of them
+    looks = GENDER_LOOKS[gl[game.setup_gender]]
+    if game.setup_avatar not in looks:
+        game.setup_avatar = looks[0]
+    pages = (len(looks) + 3) // 4
+    page = getattr(game, "setup_page", 0)
+    if not (0 <= page < pages) or game.setup_avatar not in looks[page * 4:page * 4 + 4]:
+        page = looks.index(game.setup_avatar) // 4
+    game.setup_page = page
+
     game.text("Avatar look:", 22, game.BROWN, (150, 360), bold=True)
-    for i in range(4):
+    if pages > 1:
+        if game.button((330, 356, 40, 32), "<", enabled=page > 0, size=18, col=game.LAV):
+            game.setup_page = page - 1
+            game.setup_avatar = looks[game.setup_page * 4]
+        game.text(f"{page + 1}/{pages}", 16, game.BROWN, (396, 372), center=True, bold=True)
+        if game.button((422, 356, 40, 32), ">", enabled=page < pages - 1, size=18, col=game.LAV):
+            game.setup_page = page + 1
+            game.setup_avatar = looks[game.setup_page * 4]
+    for i, idx in enumerate(looks[page * 4:page * 4 + 4]):
         r = pygame.Rect(150 + i * 90, 395, 80, 110)
-        game.rrect(r, game.SAGE if game.setup_avatar == i else (240, 230, 220), 14, game.WHITE)
-        game.draw_avatar(r.centerx, r.y + 45, i, 1.1)
+        game.rrect(r, game.SAGE if game.setup_avatar == idx else (240, 230, 220), 14, game.WHITE)
+        game.draw_avatar(r.centerx, r.y + 58, idx, 1.0)
         if game.click and r.collidepoint(game.click):
-            game.setup_avatar = i
+            game.setup_avatar = idx
             game.click = None
             game.play("click")
 
     game.rrect((560, 120, 250, 330), game.WHITE, 20, game.PINK)
     game.text("Preview", 22, game.DPINK, (685, 150), center=True, bold=True)
-    game.draw_avatar(685, 260, game.setup_avatar, 2.4)
+    game.draw_avatar(685, 268, game.setup_avatar, 2.0)
     game.text(game.setup_name or "(your name)", 28, game.BROWN, (685, 395), center=True, bold=True)
     game.text(gl[game.setup_gender], 16, game.BROWN, (685, 428), center=True)
 
@@ -60,7 +79,7 @@ def draw_intro(game, dt):
         "One stove, six tables, and a bell on the door.",
         "Outside, a cat, a bear and a bunny peek in. It's Day One!",
     ]
-    game.draw_avatar(game.W // 2, 220, game.restaurant.profile["avatar"], 2.2)
+    game.draw_avatar(game.W // 2, 222, game.restaurant.profile["avatar"], 2.0)
     n = min(len(pages), game.intro_page + 1)
     for i in range(n):
         game.text(pages[i], 22, game.BROWN, (game.W / 2, 330 + i * 38), center=True)
