@@ -2,6 +2,8 @@ import math
 import random
 import pygame
 import decor
+import book
+import ingredients
 import achievements
 from customers import create_customer, REGULARS
 from recipes import RECIPES, ING_ORDER, ING_COL, GAME_HELP, DESC, STATION, draw_dish_art, get_unlocked_recipes
@@ -1082,7 +1084,9 @@ def draw_play(game, dt=0.0):
 
 
 def _draw_ing_icon(game, name, cx, cy):
-    """Simple cartoon icon for each ingredient, drawn with pygame shapes."""
+    """Pencil-style icon for each ingredient (see ingredients.py)."""
+    if ingredients.draw(game.canvas, name, cx, cy):
+        return
     c = game.canvas
     line = (150, 120, 100)
     n = name.lower()
@@ -1353,6 +1357,7 @@ def _draw_minigame(game, ck, rec, kind, dt):
         if kind == "mash":
             if game.button((PCX - 100, 390, 200, 56), "Whisk!") or game.keyhit(pygame.K_SPACE):
                 gain = 0.075
+                game.play("whisk")
         else:
             left = game.keyhit(pygame.K_LEFT, pygame.K_a)
             right = game.keyhit(pygame.K_RIGHT, pygame.K_d)
@@ -1360,6 +1365,7 @@ def _draw_minigame(game, ck, rec, kind, dt):
                 if hit and ck["last"] != side:
                     gain += 0.1
                     ck["last"] = side
+                    game.play("whisk")
             if game.button((PCX - 100, 390, 200, 56), "Stir!"):
                 gain += 0.06
         ck["m"] = min(1.0, ck["m"] + gain)
@@ -1464,16 +1470,9 @@ def draw_recipes(game, dt):
 
     # ---- book cover + two pages
     BOOK = (50, 36, 860, 570)
-    game.panel(BOOK, game.PINK, 30, game.WHITE, art=False)
-    left = pygame.Rect(72, 66, 404, 516)
-    right = pygame.Rect(484, 66, 404, 516)
-    game.rrect(left, game.CREAM, 20, (214, 106, 122))
-    game.rrect(right, (255, 243, 222), 20, (214, 106, 122))
-    for pr in (left, right):  # faint notebook grid
-        for gx in range(pr.x + 20, pr.right - 10, 30):
-            pygame.draw.line(game.canvas, (244, 230, 210), (gx, pr.y + 18), (gx, pr.bottom - 18), 1)
-        for gy in range(pr.y + 20, pr.bottom - 10, 30):
-            pygame.draw.line(game.canvas, (244, 230, 210), (pr.x + 18, gy), (pr.right - 18, gy), 1)
+    book.draw(game.canvas)                      # the real pencil-drawn book (cover, page stacks, spine)
+    left = pygame.Rect(book.LEFT)
+    right = pygame.Rect(book.RIGHT)
 
     # counter tab, like "12/56"
     tab = pygame.Rect(0, 0, 150, 40)
@@ -1553,7 +1552,8 @@ def draw_recipes(game, dt):
             game.text("You haven't learned it yet - check the shop.", 14, game.DPINK, (cx, 470), center=True, bold=True)
 
     # bakery art on top of the pages (top-right is left free for the close button)
-    game.panel_art(BOOK, 30, skip=("tr",))
+    game.panel_art(BOOK, 30, skip=("tr", "bottom"))
+    book.draw_ribbon(game.canvas)
 
     # close
     if game.button((right.right - 6, 30, 40, 40), "X", size=20, col=game.RED) or game.keyhit(pygame.K_ESCAPE, pygame.K_r):

@@ -124,6 +124,9 @@ def draw_dish_art(surf, name, x, y, r):
     (so the game can fall back to the plain colored circle).
     Everything scales with r (plate radius, 16 = normal size).
     """
+    import dishes
+    if dishes.draw_food(surf, name, x, y, r):
+        return True
     u = r / 16.0
 
     def P(dx, dy):

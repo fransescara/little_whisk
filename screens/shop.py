@@ -17,8 +17,6 @@ def _msg(game, s):
 
 
 def draw_shop(game, dt, midday=False):
-    """The Upgrade Shop. After a day it ends with 'Start Day N'; opened mid-day (B or
-    the Shop button) the cafe is paused behind it and it ends with 'Back to the cafe'."""
     if not midday:
         game.bg()
     r = game.restaurant

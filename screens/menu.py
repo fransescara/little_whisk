@@ -2,6 +2,8 @@ import math
 import os
 import pygame
 from restaurant_data import RestaurantData
+from recipes import RECIPES
+from animals import draw_animal
 
 
 def _classic_loading(game, dt):
@@ -184,14 +186,14 @@ CREDITS = [
     ("gap", 40),
     ("title", "Little Whisk"),
     ("sub", "Day One at Your Very Own Cafe"),
-    ("flower",),
+    ("dishes",),
     ("gap", 30),
     ("head", "a cozy cafe game by"),
     ("name", "Francis Justine Escara"),
     ("name", "Kazandra Zhantel Gonzaga"),
     ("name", "Christian Hebres"),
     ("gap", 50),
-    ("flower",),
+    ("dishes",),
     ("head", "Game Design & Concept"),
     ("line", "All three of us, gathered around one little table"),
     ("gap", 40),
@@ -201,6 +203,7 @@ CREDITS = [
     ("head", "Art & Animal Friends"),
     ("line", "Every teacup, tablecloth and tiny customer"),
     ("line", "was drawn by hand, in code"),
+    ("friends", 0),
     ("gap", 40),
     ("head", "Music & Sound"),
     ("line", "Soft little chimes and melodies"),
@@ -210,18 +213,66 @@ CREDITS = [
     ("line", "Everyone who burned a pancake"),
     ("line", "and bravely tried again"),
     ("gap", 50),
-    ("flower",),
+    ("dishes",),
     ("head", "Special Thanks"),
     ("line", "Our families and friends"),
     ("line", "Everyone who played and shared feedback"),
     ("line", "Every cup of tea that got us through the late nights"),
-    ("gap", 70),
-    ("flower",),
+    ("gap", 40),
+    ("friends", 1),
+    ("gap", 24),
+    ("dishes",),
     ("final", "Thank you for visiting"),
     ("finalsub", "Come back soon!"),
     ("small", "(c) 2026 Escara, Gonzaga & Hebres"),
 ]
 CREDIT_SPEED = 48
+
+
+def _ribbon(game, text, cx, cy):
+    """Pink ribbon banner behind a credits heading."""
+    c = game.canvas
+    w = game.f(22, True).size(text)[0] + 56
+    h = 32
+    x0, y0 = cx - w // 2, cy - h // 2
+    dark, mid, lite = (214, 106, 122), (246, 160, 178), (252, 196, 208)
+    for sx in (-1, 1):                       # folded tails
+        bx = cx + sx * (w // 2 + 4)
+        tail = [(bx - sx * 18, y0 + 8), (bx + sx * 12, y0 + 8), (bx + sx * 2, cy + 8), (bx + sx * 12, y0 + h + 8), (bx - sx * 18, y0 + h + 8)]
+        pygame.draw.polygon(c, dark, tail)
+        pygame.draw.polygon(c, (170, 76, 96), tail, 2)
+        fold = [(bx - sx * 18, y0 + h), (bx - sx * 18, y0 + h + 8), (bx - sx * 8, y0 + h)]
+        pygame.draw.polygon(c, (150, 60, 82), fold)
+    pygame.draw.rect(c, mid, (x0, y0, w, h), border_radius=5)
+    pygame.draw.rect(c, lite, (x0 + 3, y0 + 3, w - 6, 6), border_radius=3)
+    pygame.draw.rect(c, (170, 76, 96), (x0, y0, w, h), 2, border_radius=5)
+    for dx in (x0 + 8, x0 + w - 8):
+        pygame.draw.circle(c, (255, 244, 230), (dx, cy), 2)
+    game.text(text, 22, game.WHITE, (cx, cy), center=True, bold=True)
+
+
+def _dish_row(game, cx, cy, t):
+    """A little parade of the new pencil-drawn dishes."""
+    names = list(RECIPES)[:5]
+    for i, n in enumerate(names):
+        x = cx + (i - 2) * 58
+        bob = int(math.sin(t * 2.2 + i * 0.9) * 3)
+        game.draw_dish(n, x, cy + bob, 20)
+
+
+_FRIEND_SETS = (
+    (("cat", (242, 160, 176)), ("bear", (160, 196, 232)), ("bunny", (250, 214, 130))),
+    (("bunny", (176, 214, 160)), ("cat", (200, 180, 232)), ("bear", (246, 170, 150))),
+)
+
+
+def _friends(game, cx, base_y, t, which):
+    """Cat, bear and bunny wave from the bottom of the credits."""
+    for i, (kind, shirt) in enumerate(_FRIEND_SETS[which % 2]):
+        cu = dict(type=(kind, shirt), shirt=shirt, state="eating", pat=1.0, maxpat=1.0)
+        x = cx + (i - 1) * 120
+        hop = abs(math.sin(t * 3.0 + i * 1.7)) * 6
+        draw_animal(game.canvas, cu, x, base_y - hop)
 
 
 def _flower(game, x, y, r=7, col=None):
@@ -307,15 +358,15 @@ def draw_credits(game, dt):
     t = game.credits_t
 
     panel = pygame.Rect(60, 25, 840, 545)
-    game.panel(panel, game.CREAM, 28, game.PINK, art=False)
+    game.panel(panel, game.CREAM, 28, game.PINK)
     clip = pygame.Rect(70, 35, 820, 525)
 
     # layout: find each row's height and the position of the final block
     rows, y = [], 0
     for item in CREDITS:
         k = item[0]
-        h = {"gap": item[1] if k == "gap" else 0, "title": 84, "sub": 44, "flower": 46,
-             "head": 40, "name": 44, "line": 30, "final": 62, "finalsub": 44, "small": 34}[k]
+        h = {"gap": item[1] if k == "gap" else 0, "title": 138, "sub": 44, "flower": 46, "dishes": 56, "friends": 138,
+             "head": 50, "name": 44, "line": 30, "final": 62, "finalsub": 44, "small": 34}[k]
         rows.append((item, y, h))
         y += h
     final_y = next(r[1] for r in rows if r[0][0] == "final")
@@ -332,7 +383,11 @@ def draw_credits(game, dt):
             continue
         k = item[0]
         if k == "title":
-            game.text(item[1], 68, game.DPINK, (cx, yy + 36), center=True, bold=True)
+            lg = _logo(game, 0.6)
+            if lg:
+                game.canvas.blit(lg, (cx - lg.get_width() // 2, yy + 4))
+            else:
+                game.text(item[1], 68, game.DPINK, (cx, yy + 56), center=True, bold=True)
         elif k == "sub":
             game.text(item[1], 22, game.BROWN, (cx, yy + 14), center=True)
         elif k == "flower":
@@ -341,8 +396,12 @@ def draw_credits(game, dt):
             _flower(game, cx, yy + 22, 8, game.PINK)
             _leaf(game, cx - 12, yy + 24, math.pi + 0.3, 6)
             _leaf(game, cx + 12, yy + 24, -0.3, 6)
+        elif k == "dishes":
+            _dish_row(game, cx, yy + 26, t)
+        elif k == "friends":
+            _friends(game, cx, yy + 100, t, item[1])
         elif k == "head":
-            game.text(item[1], 22, game.SAGE, (cx, yy + 14), center=True, bold=True)
+            _ribbon(game, item[1], cx, yy + 22)
         elif k == "name":
             game.text(item[1], 32, game.BROWN, (cx, yy + 20), center=True, bold=True)
         elif k == "line":
@@ -359,17 +418,6 @@ def draw_credits(game, dt):
     game.canvas.blit(_fade(game, "_fade_bot", True), (clip.x, clip.bottom - 60))
     game.canvas.set_clip(None)
 
-    # vines framing the panel
-    _vine(game, 90, 40, 870, 40, 22)
-    _vine(game, 90, 555, 870, 555, 22)
-    _vine(game, 72, 60, 72, 535, 12)
-    _vine(game, 888, 60, 888, 535, 12)
-    for fx, fy in ((72, 40), (888, 40), (72, 555), (888, 555)):
-        _flower(game, fx, fy, 11, game.PINK)
-        _flower(game, fx + (14 if fx < 480 else -14), fy + (10 if fy < 300 else -10), 6, game.LAV)
-
-    # the credits already have vines in the corners, so only the top/bottom/side treats go here
-    game.panel_art(panel, 28, skip=("tl", "tr", "bl", "br", "left", "right"))
     game.text("Hold SPACE to speed up", 15, game.BROWN, (70, 590))
     if game.button((790, 582, 140, 44), "Back", size=20) or game.keyhit(pygame.K_ESCAPE):
         game.state = "menu"

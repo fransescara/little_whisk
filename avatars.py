@@ -230,11 +230,13 @@ def _face(p, L):
         ex = sx * 6.2
         p.ellipse(ex, -9, 2.3, 3.0, INK, None, 0.6)
         p.dot(ex + 0.8, -10.2, 1.0, (255, 255, 255))
+        p.dot(ex - 0.8, -7.8, 0.55, (255, 255, 255))
         if g == FEMALE:
-            p.line((ex + sx * 2.0, -11.2), (ex + sx * 4.0, -12.6), 1.0)
-            p.line((ex + sx * 2.3, -9.6), (ex + sx * 4.4, -10.0), 0.9)
+            p.line((ex + sx * 2.2, -10.6), (ex + sx * 3.5, -11.3), 0.8)          # soft little lash flick
+            p.stroke([(ex - sx * 2.6, -13.6), (ex, -14.6), (ex + sx * 2.6, -13.9)], 0.8,
+                     _mix(L["hair"][1], (150, 100, 80), 0.4), closed=False, double=False)   # gentle raised brow
         elif g == MIXED:
-            p.line((ex + sx * 2.0, -11.2), (ex + sx * 3.6, -12.4), 0.9)
+            p.line((ex + sx * 2.2, -10.6), (ex + sx * 3.3, -11.2), 0.8)
         if g == MALE:
             p.line((ex - sx * 3.2, -15.8), (ex + sx * 3.4, -14.6), 1.6, INK)      # friendly, slightly raised brows
         elif g == MIXED:
@@ -341,9 +343,33 @@ _big = {}
 _scaled = {}
 
 
+_hd = {}
+
+
+def _build_hd(idx, ss=6):
+    """Same drawing at a higher supersample, for the big story portrait."""
+    import kitchen
+    old = kitchen.S
+    kitchen.S = ss
+    try:
+        return _build(idx).convert_alpha()
+    finally:
+        kitchen.S = old
+
+
 def draw_player(surf, x, y, idx, s=1.0):
     """Draw avatar `idx` with its anchor at (x, y), scaled by s."""
     idx = idx % len(LOOKS)
+    if s > 2.5:                                   # big portraits: draw crisp, not stretched
+        if idx not in _hd:
+            _hd[idx] = _build_hd(idx)
+        key = ("hd", idx, int(round(s * 20)))
+        spr = _scaled.get(key)
+        if spr is None:
+            spr = pygame.transform.smoothscale(_hd[idx], (max(1, int(W * s)), max(1, int(H * s))))
+            _scaled[key] = spr
+        surf.blit(spr, (int(x + OX * s), int(y + OY * s)))
+        return
     if idx not in _big:
         _big[idx] = _build(idx).convert_alpha()
     key = (idx, int(round(s * 20)))

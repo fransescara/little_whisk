@@ -3,6 +3,7 @@ import math
 import random
 import pygame
 import ui_borders
+import story_art
 
 # ---------------------------------------------------------------- script
 DAY_LINES = {
@@ -140,52 +141,6 @@ def _poly(game, col, pts, alpha=255):
     game.canvas.blit(s, (x0, y0))
 
 
-def _bg_surface(game, day, event):
-    """Dusky cafe-front scene, cached per (day, event)."""
-    key = (day, event)
-    cache = getattr(game, "_story_bg", None)
-    if cache and cache[0] == key:
-        return cache[1]
-    W, H = game.W, game.H
-    s = pygame.Surface((W, H))
-    top, bot = ((196, 205, 225), (240, 200, 190)) if event == "rain" else ((250, 214, 180), (236, 160, 150))
-    for y in range(H):
-        k = y / H
-        s.fill(tuple(int(top[i] + (bot[i] - top[i]) * k) for i in range(3)), (0, y, W, 1))
-    # cafe front
-    pygame.draw.rect(s, (214, 150, 140), (150, 170, 520, 470))
-    pygame.draw.rect(s, (190, 120, 115), (150, 170, 520, 470), 6)
-    pygame.draw.rect(s, (255, 248, 232), (150, 150, 520, 36), border_radius=8)
-    for i in range(13):  # striped awning
-        col = (240, 140, 150) if i % 2 == 0 else (255, 248, 232)
-        pygame.draw.rect(s, col, (150 + i * 40, 186, 40, 34))
-        pygame.draw.circle(s, col, (170 + i * 40, 220), 20)
-    pygame.draw.rect(s, (120, 80, 70), (352, 260, 116, 380), border_top_left_radius=58, border_top_right_radius=58)
-    pygame.draw.rect(s, (92, 64, 51), (352, 260, 116, 380), 5, border_top_left_radius=58, border_top_right_radius=58)
-    pygame.draw.circle(s, (252, 232, 160), (448, 470), 6)
-    for wx in (190, 510):  # windows
-        pygame.draw.rect(s, (255, 236, 190), (wx, 290, 120, 150), border_radius=10)
-        pygame.draw.rect(s, (92, 64, 51), (wx, 290, 120, 150), 5, border_radius=10)
-        pygame.draw.line(s, (92, 64, 51), (wx + 60, 290), (wx + 60, 440), 4)
-    # soft glow lights
-    glow = pygame.Surface((W, H), pygame.SRCALPHA)
-    rng = random.Random(day)
-    for i in range(16):
-        x = 150 + i * 34
-        y = 232 + int(math.sin(i * 0.9) * 8)
-        pygame.draw.circle(glow, (255, 240, 170, 90), (x, y), 14)
-        pygame.draw.circle(glow, (255, 250, 210, 220), (x, y), 5)
-    for _ in range(14):
-        pygame.draw.circle(glow, (255, 255, 255, 40), (rng.randint(0, W), rng.randint(0, 300)), rng.randint(10, 28))
-    s.blit(glow, (0, 0))
-    # dim, like a dialogue-scene backdrop
-    dim = pygame.Surface((W, H), pygame.SRCALPHA)
-    dim.fill((70, 40, 50, 70))
-    s.blit(dim, (0, 0))
-    game._story_bg = (key, s)
-    return s
-
-
 def _draw_portrait(game):
     """Big half-body portrait of the character the player chose, bottom-left."""
     clip = pygame.Rect(0, 250, 330, game.H - 250)
@@ -198,21 +153,24 @@ def _draw_portrait(game):
 
 
 def _draw_choices(game, st, dt):
-    """Reference-style choice list on the right; the selected one gets a pink slash."""
+    """Choice list on the right: pencil-drawn paper strips, the selected one pops out in pink."""
     base_y = 280
-    for i, (label, _reply) in enumerate(st["picks"]):
-        r = pygame.Rect(560, base_y + i * 52, 380, 44)
-        hov = r.collidepoint(game.mouse)
-        if hov:
+    rects = [pygame.Rect(560, base_y + i * 54, 380, 44) for i in range(len(st["picks"]))]
+    for i, r in enumerate(rects):
+        if r.collidepoint(game.mouse):
             st["sel"] = i
+    order = [i for i in range(len(rects)) if i != st["sel"]] + [st["sel"]]      # selected on top
+    now = pygame.time.get_ticks() / 1000.0
+    for i in order:
+        label = st["picks"][i][0]
+        r = rects[i]
         sel = st["sel"] == i
-        if sel:
-            _poly(game, (240, 140, 150), [(r.x - 20, r.y + 2), (r.right + 20, r.y - 4), (r.right + 10, r.bottom + 2), (r.x - 30, r.bottom - 2)])
-            _poly(game, (255, 255, 255), [(r.x - 12, r.y + 7), (r.right + 12, r.y + 1), (r.right + 4, r.bottom - 5), (r.x - 22, r.bottom - 8)])
-        else:
-            _poly(game, (60, 40, 50), [(r.x, r.y + 4), (r.right, r.y), (r.right - 6, r.bottom - 4), (r.x - 8, r.bottom - 6)], 150)
+        shift = -16 - int(math.sin(now * 5) * 2) if sel else 0
+        spr, pad = story_art.strip(r.w, r.h, sel)
+        game.canvas.blit(spr, (r.x + shift - pad, r.y - pad - (2 if sel else 0)))
         col = (92, 64, 51) if sel else (255, 248, 232)
-        game.text(label, 20, col, (r.centerx, r.centery - 2), center=True, bold=sel)
+        game.text(label, 20, col, (r.centerx + shift, r.centery - 2), center=True, bold=sel)
+    for i, r in enumerate(rects):
         if game.click and r.collidepoint(game.click):
             game.click = None
             st["sel"] = i
@@ -228,10 +186,16 @@ def draw_story(game, dt):
     speaker, text = lines[st["i"]]
 
     # ---- background + diagonal panel + big day number
-    game.canvas.blit(_bg_surface(game, r.day, game.event), (0, 0))
-    _poly(game, (60, 38, 52), [(690, 0), (W, 0), (W, H), (560, H)], 120)
-    _poly(game, (240, 140, 150), [(682, 0), (700, 0), (570, H), (552, H)], 200)
-    game.text(f"DAY {r.day}", 64, (255, 248, 232), (W - 40, 24), right=True, bold=True)
+    now_s = pygame.time.get_ticks() / 1000.0
+    game.canvas.blit(story_art.scene(game.event), (0, 0))
+    story_art.draw_fx(game.canvas, now_s, game.event)
+    _poly(game, (60, 38, 52), [(698, 0), (W, 0), (W, H), (566, H)], 135)
+    game.canvas.blit(story_art.panel_edge(), (0, 0))
+    sway = int(math.sin(now_s * 1.4) * 2)
+    game.canvas.blit(story_art.day_sign(), (W - 290, 2 + sway))
+    dtxt = f"DAY {r.day}"
+    game.text(dtxt, 44, (236, 170, 186), (W - 155 + 2, 49 + sway + 3), center=True, bold=True)
+    game.text(dtxt, 44, (214, 96, 122), (W - 155, 49 + sway), center=True, bold=True)
 
     _draw_portrait(game)
 
@@ -242,18 +206,18 @@ def draw_story(game, dt):
 
     # ---- dialogue box
     box = pygame.Rect(260, 470, 640, 140)
-    _poly(game, (205, 170, 160), [(box.x + 6, box.y + 10), (box.right + 6, box.y + 4), (box.right - 8, box.bottom + 8), (box.x - 8, box.bottom + 6)])
-    _poly(game, (255, 248, 232), [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)])
-    pygame.draw.lines(game.canvas, (240, 140, 150), True, [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)], 3)
-
+    bsp, bpad = story_art.box(box.w, box.h)
+    game.canvas.blit(bsp, (box.x - bpad, box.y - bpad))
     ui_borders.draw_corner_charms(game.canvas, [(box.x + 10, box.y), (box.right + 10, box.y - 6), (box.right - 4, box.bottom), (box.x - 4, box.bottom - 4)])
 
-    # name tag
+    # name ribbon
     tag = speaker or r.profile["name"]
     tag_col = (156, 185, 140) if speaker else (214, 106, 122)
     tw = game.f(22, True).size(tag)[0] + 56
-    tr = pygame.Rect(box.x + 6, box.y - 40, max(120, tw), 38)
-    _poly(game, tag_col, [(tr.x + 14, tr.y), (tr.right + 14, tr.y), (tr.right, tr.bottom), (tr.x, tr.bottom)])
+    tw = max(120, tw)
+    tr = pygame.Rect(box.x + 6, box.y - 40, tw, 38)
+    tsp, tpad = story_art.tag(tw, tag_col)
+    game.canvas.blit(tsp, (tr.x - tpad, tr.y - tpad + 4))
     game.text(tag, 22, (255, 255, 255), (tr.centerx + 7, tr.centery), center=True, bold=True)
 
     # wrapped text, revealed letter by letter
@@ -280,10 +244,10 @@ def draw_story(game, dt):
                 choice = st["sel"]
     elif done:
         by = box.bottom - 26 + int(abs(math.sin(pygame.time.get_ticks() / 280.0)) * 4)
-        pygame.draw.polygon(game.canvas, (214, 106, 122), [(box.right - 36, by - 8), (box.right - 20, by - 8), (box.right - 28, by + 4)])
+        game.canvas.blit(story_art.arrow(), (box.right - 46, by - 12))
 
     # ---- skip button + hints
-    skip = game.button((W - 130, 100, 110, 38), "Skip >>", col=game.BUTTER, size=16)
+    skip = game.button((W - 130, 112, 110, 38), "Skip >>", col=game.BUTTER, size=16)
     game.text("SPACE / Click: next", 14, (255, 248, 232), (W - 24, H - 22), right=True)
 
     if skip or game.keyhit(pygame.K_ESCAPE):

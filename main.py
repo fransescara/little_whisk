@@ -10,6 +10,7 @@ from array import array
 import pygame
 
 from recipes import RECIPES, draw_dish_art
+import dishes
 from animals import draw_animal
 from avatars import draw_player
 from restaurant_data import RestaurantData
@@ -212,27 +213,32 @@ class Game:
         return ((p[0] - o[0]) / s, (p[1] - o[1]) / s)
 
     def init_audio(self):
+        """Cozy synthesized sound: soft sfx right away, the lo-fi music-box loop is
+        built in the background (a couple of seconds) and starts when ready."""
+        import threading
+        import audio
         self.snd = {}
         self.music = None
         self.music_ch = None
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init(22050, -16, 1, 512)
-            mk = lambda notes, ms, vol=0.4: pygame.mixer.Sound(
-                buffer=b"".join(make_tone(f, ms, vol).tobytes() for f in notes)
-            )
-            self.snd = {
-                "click": mk([660], 70),
-                "bell": mk([1046, 1318], 160),
-                "coin": mk([988, 1319], 90),
-                "cook": mk([440], 90),
-                "bad": mk([220], 160),
-            }
-            self.music = mk([262, 330, 392, 440, 392, 330, 294, 262], 450, 0.25)
-            self.music_ch = self.music.play(-1)
+            self.snd = {k: pygame.mixer.Sound(buffer=v) for k, v in audio.build_sfx().items()}
         except Exception:
             self.snd = {}
+            self.apply_volume()
+            return
         self.apply_volume()
+
+        def _music():
+            try:
+                snd = pygame.mixer.Sound(buffer=audio.build_music())
+                self.music = snd
+                self.apply_volume()
+                self.music_ch = snd.play(-1)
+            except Exception:
+                self.music = None
+        threading.Thread(target=_music, daemon=True).start()
 
     def apply_volume(self):
         m = self.settings["master"]
@@ -406,18 +412,12 @@ class Game:
         draw_player(self.canvas, x, y, idx, s)
 
     def draw_dish(self, name, x, y, r=16):
+        if dishes.draw_plated(self.canvas, name, x, y, r):
+            return
         col = RECIPES[name]["col"]
         pygame.draw.circle(self.canvas, WHITE, (x, y), r)
         pygame.draw.circle(self.canvas, (225, 215, 205), (x, y), r, 2)
-        if draw_dish_art(self.canvas, name, x, y, r):
-            return
         pygame.draw.circle(self.canvas, col, (x, y), int(r * 0.65))
-        pygame.draw.circle(
-            self.canvas,
-            tuple(min(255, v + 40) for v in col),
-            (x - r * 0.2, y - r * 0.2),
-            int(r * 0.2),
-        )
 
     def draw_customer(self, cu):
         x, y = int(cu["pos"][0]), int(cu["pos"][1])
